@@ -157,7 +157,7 @@
             <div class="right-column">
 
                 <!-- Statistiques rapides -->
-                <div class="card">
+                <div class="card" *ngIf="peutVoirStatistiquesRapides()">
                     <div class="card-header">
                         <div class="card-title">
                             <span class="card-icon card-icon-purple"><i class="pi pi-chart-bar"></i></span>
@@ -203,7 +203,7 @@
                 </div>
 
                 <!-- Top agents du mois -->
-                <div class="card">
+                <div class="card" *ngIf="peutVoirTopAgents()">
                     <div class="card-header">
                         <div class="card-title">
                             <span class="card-icon card-icon-gold"><i class="pi pi-star-fill"></i></span>
@@ -236,7 +236,7 @@
                 </div>
 
                 <!-- Accès rapides -->
-                <div class="card quick-actions-card">
+                <div class="card quick-actions-card" *ngIf="peutVoirAccesRapides()">
                     <div class="card-header">
                         <div class="card-title">
                             <span class="card-icon card-icon-teal"><i class="pi pi-bolt"></i></span>
@@ -270,4 +270,4 @@
             </div>
         </div>
     </div>
-</div>
+</div>  

@@ -28,10 +28,6 @@ public class ValidationService {
     // NIVEAU DU VALIDATEUR CONNECTÉ
     // ============================================================
 
-    /**
-     * Retourne le niveau de validation (1, 2, 3) de l'utilisateur, ou null si pas validateur.
-     * Si SUPER_ADMIN → retourne un niveau "override" = -1 (peut tout faire).
-     */
     public Integer getNiveauValidation(Set<String> profils) {
         if (profils == null || profils.isEmpty()) return null;
         Set<String> normalises = new HashSet<>();
@@ -108,10 +104,6 @@ public class ValidationService {
             throw new BusinessException("L'activité n'est pas en attente de validation");
         }
 
-        // ✅ CORRECTIF CRITIQUE : persiste les choix Retirer/Remplacer/Forcer envoyés avec
-        // la décision. Sans cette ligne, rien de ce que le validateur a sélectionné dans
-        // l'UI n'est jamais enregistré, puisqu'aucun bouton du template n'appelle
-        // /conflits séparément avant /valider — le workflow échouait systématiquement.
         if (decision.getActions() != null && !decision.getActions().isEmpty()) {
             appliquerActionsSoumises(activite, decision.getActions());
         }
@@ -129,7 +121,6 @@ public class ValidationService {
                 activite.setNiveauValidationActuel(null);
                 activiteRepository.save(activite);
 
-                // ✅ FIX : envoyer le TDR aux agents après validation finale
                 envoyerTdrApresValidation(activite);
 
                 notificationService.notifierValidationFinale(activite);
@@ -140,8 +131,6 @@ public class ValidationService {
                     throw new BusinessException(
                             "Le niveau 3 est le dernier niveau. Renvoyez au planificateur ou validez.");
                 }
-                // ✅ SUPPRIMÉ : verifierTousConflitsTraites(activite);
-                // On autorise le renvoi N+1 sans avoir traité les conflits.
                 activite.setNiveauValidationActuel(niveauActuel + 1);
                 activiteRepository.save(activite);
 
@@ -154,6 +143,7 @@ public class ValidationService {
                 }
                 activite.setStatut(Activite.StatutActivite.RENVOYE_POUR_CORRECTION);
                 activite.setRenvoyeParNiveau(niveauActuel);
+                activite.setNiveauValidationActuel(null); // ✅ Reset pour la prochaine soumission
                 activite.setCommentaires(
                         (activite.getCommentaires() != null ? activite.getCommentaires() + "\n\n" : "")
                                 + "[Renvoi N" + niveauActuel + "] " + decision.getCommentaire()
@@ -169,22 +159,11 @@ public class ValidationService {
         return convertToDTO(activite);
     }
 
-// ============================================================
-// ✅ NOUVEAU : logique partagée d'application d'une liste d'actions
-// ============================================================
-
-    /**
-     * Applique une liste d'actions de résolution de conflit à leurs affectations.
-     * Une action "EN_ATTENTE" (agent pas encore traité par le validateur) est
-     * ignorée silencieusement : c'est un état normal tant que le validateur n'a
-     * pas fini de traiter tous les conflits (notamment avant un renvoi au
-     * planificateur, où il n'est pas obligatoire d'avoir tout résolu).
-     */
     private void appliquerActionsSoumises(Activite activite, List<ValidationConflitDTO> actions) {
         for (ValidationConflitDTO action : actions) {
             if (action.getAction() == null
                     || action.getAction().equalsIgnoreCase("EN_ATTENTE")) {
-                continue; // rien choisi pour cet agent, on ne touche à rien
+                continue;
             }
 
             Affectation aff = affectationRepository.findById(action.getAffectationId())
@@ -228,27 +207,13 @@ public class ValidationService {
         }
         affectationRepository.flush();
     }
-    // ============================================================
-    // HELPERS PRIVÉS
-    // ============================================================
-    /**
-     * ✅ Envoie le TDR aux agents après la validation finale (passage en PLANIFIEE).
-     *
-     * Conditions :
-     *   - Activité NON au programme
-     *   - TDR présent ET conforme
-     *   - TDR pas encore envoyé
-     *
-     * Les erreurs d'envoi ne bloquent pas la validation (log only).
-     */
+
     private void envoyerTdrApresValidation(Activite activite) {
-        // 1. Activité au programme → pas de TDR
         if (Boolean.TRUE.equals(activite.getAuProgramme())) {
             log.info("Activité '{}' au programme — pas d'envoi TDR", activite.getTitre());
             return;
         }
 
-        // 2. TDR manquant ou non conforme
         if (activite.getTdrPath() == null) {
             log.warn("Activité '{}' — pas de TDR attaché, envoi impossible", activite.getTitre());
             return;
@@ -258,14 +223,12 @@ public class ValidationService {
             return;
         }
 
-        // 3. Déjà envoyé → skip
         if (Boolean.TRUE.equals(activite.getTdrEmailEnvoye())) {
             log.info("Activité '{}' — TDR déjà envoyé, skip", activite.getTitre());
             return;
         }
 
         try {
-            // 4. Récupérer les agents actifs de l'activité
             List<Agent> agents = affectationRepository.findActivesByActiviteId(activite.getId())
                     .stream()
                     .map(Affectation::getAgent)
@@ -278,10 +241,8 @@ public class ValidationService {
                 return;
             }
 
-            // 5. Envoyer le TDR
             emailService.envoyerTdrAuxAgents(activite, agents);
 
-            // 6. Marquer comme envoyé
             activite.setTdrEmailEnvoye(true);
             activiteRepository.save(activite);
 
@@ -299,7 +260,7 @@ public class ValidationService {
         if (niveauValidateur == null) {
             throw new BusinessException("Vous n'avez pas le profil validateur");
         }
-        if (niveauValidateur == -1) return; // SUPER_ADMIN : override
+        if (niveauValidateur == -1) return;
 
         Integer niveauActuel = activite.getNiveauValidationActuel();
         if (niveauActuel == null || !niveauActuel.equals(niveauValidateur)) {
@@ -327,14 +288,6 @@ public class ValidationService {
         }
     }
 
-    /**
-     * Applique réellement les actions décidées :
-     *  - RETIRER : supprime l'affectation de l'agent en conflit
-     *  - REMPLACER : supprime l'affectation + crée une nouvelle avec le remplaçant
-     *  - FORCER : garde l'affectation (marque force=true)
-     *
-     * Les agents NON en conflit restent intacts.
-     */
     private void appliquerActionsConflits(Activite activite) {
         List<Affectation> conflits = affectationRepository
                 .findByActiviteIdAndEnConflitTrue(activite.getId());
@@ -374,7 +327,7 @@ public class ValidationService {
                     log.info("Conflit forcé pour {} dans '{}'",
                             aff.getAgent().getNomComplet(), activite.getTitre());
                 }
-                default -> { /* EN_ATTENTE : ne rien faire */ }
+                default -> { }
             }
         }
         affectationRepository.flush();

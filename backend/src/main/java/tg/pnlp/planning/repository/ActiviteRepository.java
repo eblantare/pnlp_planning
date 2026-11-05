@@ -13,6 +13,13 @@ import java.util.UUID;
 @Repository
 public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
 
+    /**
+     * ✅ Récupère les activités du mois.
+     * Inclut :
+     * - Les activités dont les dates chevauchent le mois.
+     * - Les activités en BROUILLON (même sans dates).
+     * - Les activités en attente de validation ou renvoyées (même hors période).
+     */
     @Query("""
     SELECT DISTINCT a FROM Activite a
     WHERE
@@ -21,14 +28,16 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
             OR (a.dateFin BETWEEN :debut AND :fin)
             OR (a.dateDebut <= :debut AND a.dateFin >= :fin)
         ))
-        OR (a.dateDebut IS NULL)
-        OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.EN_COURS)
+        OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.BROUILLON)
         OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.EN_ATTENTE_VALIDATION)
         OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.RENVOYE_POUR_CORRECTION)
     ORDER BY a.dateDebut ASC NULLS LAST
 """)
     List<Activite> findByPeriode(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin);
 
+    /**
+     * ✅ Même requête que findByPeriode, mais avec les affectations et agents chargés (FETCH).
+     */
     @Query("""
         SELECT DISTINCT a FROM Activite a
         LEFT JOIN FETCH a.affectations aff
@@ -39,9 +48,9 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
                 OR (a.dateFin BETWEEN :debut AND :fin)
                 OR (a.dateDebut <= :debut AND a.dateFin >= :fin)
             ))
-            OR (a.dateDebut IS NULL)
-            OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.EN_COURS)
+            OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.BROUILLON)
             OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.EN_ATTENTE_VALIDATION)
+            OR (a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.RENVOYE_POUR_CORRECTION)
         ORDER BY a.dateDebut ASC NULLS LAST
     """)
     List<Activite> findByPeriodeWithAffectations(@Param("debut") LocalDate debut,
@@ -65,12 +74,6 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
             @Param("fin") LocalDate fin,
             @Param("agentId") UUID agentId);
 
-    /**
-     * ✅ Récupère toutes les activités "au programme" qui :
-     *   - ne sont PAS encore TERMINEE ni ANNULEE
-     *   - chevauchent la période [debut, fin]
-     *   - contiennent au moins un agent de la liste `agentIds`
-     */
     @Query("""
         SELECT DISTINCT a FROM Activite a
         JOIN FETCH a.affectations aff
@@ -88,14 +91,6 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
             @Param("fin") LocalDate fin,
             @Param("agentIds") List<UUID> agentIds);
 
-    // ============================================================
-    // ✅ NOUVEAU : Validation
-    // ============================================================
-
-    /**
-     * Liste les activités EN_ATTENTE_VALIDATION pour un niveau donné (1, 2, 3).
-     * Utilisé par le validateur pour afficher sa file d'attente.
-     */
     @Query("""
         SELECT DISTINCT a FROM Activite a
         LEFT JOIN FETCH a.affectations aff
@@ -106,10 +101,8 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
     """)
     List<Activite> findByStatutEnAttenteAndNiveau(@Param("niveau") Integer niveau);
 
-    /**
-     * Compteur pour le badge : nombre d'activités en attente pour un niveau.
-     */
     long countByStatutAndNiveauValidationActuel(Activite.StatutActivite statut, Integer niveau);
+
     @Query("""
     SELECT DISTINCT a FROM Activite a
     LEFT JOIN FETCH a.affectations aff

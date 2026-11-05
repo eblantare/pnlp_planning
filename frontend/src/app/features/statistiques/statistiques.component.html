@@ -124,10 +124,10 @@
                 </div>
             </div>
             <div class="kpi-card kpi-purple">
-                <div class="kpi-icon"><i class="pi pi-clock"></i></div>
+                <div class="kpi-icon"><i class="pi pi-check-square"></i></div>
                 <div class="kpi-content">
                     <span class="kpi-value">{{ statistiques.agentsOccupes }}</span>
-                    <span class="kpi-label">Occupés ce mois</span>
+                    <span class="kpi-label">Ont terminé ce mois</span>
                 </div>
             </div>
             <div class="kpi-card kpi-orange">
@@ -142,6 +142,63 @@
                 <div class="kpi-content">
                     <span class="kpi-value">{{ statistiques.tauxOccupationMoyen }}%</span>
                     <span class="kpi-label">Taux moyen</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ✅ NOUVEAU : GRAPHIQUE D'ÉVOLUTION DES ACTIVITÉS -->
+        <div class="section-card accordion-card">
+            <div class="accordion-header" (click)="toggleEvolutionChart()">
+                <div class="accordion-title">
+                    <h2>
+                        <i class="pi pi-chart-pie"></i>
+                        Répartition par statut d'activité
+                    </h2>
+                    <span class="section-subtitle">
+                        {{ statistiques.totalActivites }} activité(s) au total — {{ getPeriodeLibelle() }}
+                    </span>
+                </div>
+                <i class="pi accordion-icon"
+                   [ngClass]="showEvolutionChart ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+            </div>
+
+            <div class="accordion-content" *ngIf="showEvolutionChart">
+                <div class="evolution-layout">
+
+                    <!-- Camembert / Donut -->
+                    <div class="donut-container">
+                        <div class="donut-chart" [style.background]="getConicGradient()">
+                            <div class="donut-hole">
+                                <span class="donut-total">{{ statistiques.totalActivites }}</span>
+                                <span class="donut-label">Activités</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Légende et barres -->
+                    <div class="bars-container">
+                        <div *ngFor="let s of getStatutsList()" class="status-bar-row">
+                            <div class="status-info">
+                                <span class="status-dot" [style.background]="s.color"></span>
+                                <span class="status-name">{{ s.label }}</span>
+                            </div>
+                            <div class="status-progress-bg">
+                                <div class="status-progress-fill"
+                                     [style.width.%]="getPourcentage(s.value)"
+                                     [style.background]="s.color">
+                                </div>
+                            </div>
+                            <div class="status-values">
+                                <span class="status-count">{{ s.value }}</span>
+                                <span class="status-percent">{{ getPourcentage(s.value) }}%</span>
+                            </div>
+                        </div>
+
+                        <div *ngIf="getStatutsList().length === 0" class="empty-state-mini">
+                            <i class="pi pi-chart-pie"></i>
+                            <p>Aucune activité sur cette période</p>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -193,12 +250,10 @@
                               [title]="'Total jours de mission : ' + (agent.joursMission || 0) + 'j'">
                             {{ agent.joursMission }}j
                         </span>
-                        <!-- ✅ Nombre TOTAL de missions (résident + non résident) -->
                         <span class="agent-status-missions"
                               [title]="(agent.missionsTotal || 0) + ' mission(s) : ' + (agent.missionsResident || 0) + ' résident + ' + (agent.missionsNonResident || 0) + ' non résident'">
                             {{ agent.missionsTotal || 0 }} mission(s)
                         </span>
-                        <!-- ✅ Détail : jours résident + jours non-résident -->
                         <span class="agent-status-detail"
                               [title]="'🏠 Résident : ' + (agent.joursResident || 0) + 'j / 🚗 Non résident : ' + (agent.joursNonResident || 0) + 'j'">
                             <span class="detail-res">🏠 {{ agent.joursResident || 0 }}j</span>
@@ -422,7 +477,6 @@
                             </td>
                             <td>{{ agent.poste || '-' }}</td>
                             <td class="col-center">
-                                <!-- ✅ Total missions (résident + non résident) -->
                                 <span class="badge-count"
                                       [title]="(agent.missionsTotal || 0) + ' mission(s) hors programme : ' + (agent.missionsResident || 0) + ' résident + ' + (agent.missionsNonResident || 0) + ' non résident'">
                                     {{ agent.missionsTotal || 0 }}
@@ -543,7 +597,6 @@
                 </div>
 
                 <div class="agent-details-kpis">
-                    <!-- ✅ Total missions -->
                     <div class="agent-detail-kpi">
                         <span class="kpi-val">{{ selectedAgentDetails.missionsTotal || 0 }}</span>
                         <span class="kpi-lab">Missions total</span>
@@ -570,17 +623,19 @@
                     </div>
                 </div>
 
-                <div class="agent-details-tache" *ngIf="selectedAgentDetails.tacheEnCours">
-                    <div class="tache-label">
-                        <i class="pi"
-                           [ngClass]="selectedAgentDetails.statut === 'EN_MISSION' ? 'pi-play-circle' : 'pi-calendar-clock'"></i>
-                        <strong>
-                            {{ selectedAgentDetails.statut === 'EN_MISSION' ? 'En cours' : 'Au programme' }} :
-                        </strong>
-                    </div>
-                    <div class="tache-titre">{{ selectedAgentDetails.tacheEnCours }}</div>
-                    <div class="tache-periode" *ngIf="selectedAgentDetails.periodeActuelle">
-                        📅 {{ selectedAgentDetails.periodeActuelle }}
+                <div class="agent-details-taches" *ngIf="getTachesEnCours(selectedAgentDetails).length">
+                    <div *ngFor="let t of getTachesEnCours(selectedAgentDetails)" class="tache-item">
+                        <div class="tache-label">
+                            <i class="pi"
+                               [ngClass]="t.statut === 'EN_COURS' ? 'pi-play-circle' : 'pi-calendar-clock'"></i>
+                            <strong>
+                                {{ t.statut === 'EN_COURS' ? 'En cours' : (t.statut === 'PLANIFIEE' ? 'Planifiée' : (t.statut === 'EN_ATTENTE_VALIDATION' ? 'En attente de validation' : (t.statut === 'RENVOYE_POUR_CORRECTION' ? 'Renvoyé pour correction' : 'Au programme'))) }} :
+                            </strong>
+                        </div>
+                        <div class="tache-titre">{{ t.titre }}</div>
+                        <div class="tache-periode" *ngIf="t.dateDebut && t.dateFin">
+                            📅 {{ t.dateDebut | date:'dd/MM' }} au {{ t.dateFin | date:'dd/MM' }}
+                        </div>
                     </div>
                 </div>
 
@@ -655,7 +710,6 @@
 
                 <ng-container *ngIf="!isLoadingHistorique && historiqueAgent">
                     <div class="historique-kpis">
-                        <!-- ✅ Total missions -->
                         <div class="h-kpi">
                             <span class="h-val">{{ historiqueAgent.missionsTotal || 0 }}</span>
                             <span class="h-lab">Missions total</span>

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 @Service
-@Profile("local")
+@Profile({"local", "local-desktop"})
 @RequiredArgsConstructor
 @Slf4j
 public class SmtpEmailService implements EmailSender {
@@ -45,20 +45,29 @@ public class SmtpEmailService implements EmailSender {
                           List<Attachment> attachments) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
-            boolean multipart = attachments != null && !attachments.isEmpty();
-            MimeMessageHelper helper = new MimeMessageHelper(message, multipart, "UTF-8");
+
+            // ✅ CORRECTION : TOUJOURS multipart = true.
+            //    Raison : même sans pièce jointe, on envoie du HTML via
+            //    helper.setText(textBody, htmlBody) — cette surcharge EXIGE
+            //    un MimeMessageHelper en mode multipart, sinon Spring Mail lève
+            //    IllegalStateException("Not in multipart mode ...").
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setFrom(fromEmail);
 
-            if (htmlBody != null && !htmlBody.isBlank()) {
+            boolean hasHtml = htmlBody != null && !htmlBody.isBlank();
+            if (hasHtml) {
+                // Alternative text/plain + text/html (nécessite multipart=true)
                 helper.setText(textBody != null ? textBody : "", htmlBody);
             } else {
+                // Texte simple
                 helper.setText(textBody != null ? textBody : "", false);
             }
 
-            if (multipart) {
+            boolean hasAttachments = attachments != null && !attachments.isEmpty();
+            if (hasAttachments) {
                 for (Attachment att : attachments) {
                     helper.addAttachment(att.filename(), new ByteArrayResource(att.content()));
                 }
@@ -66,7 +75,7 @@ public class SmtpEmailService implements EmailSender {
 
             mailSender.send(message);
             log.info("✅ Email envoyé via SMTP (local) à {} ({} pièce(s) jointe(s))",
-                    to, attachments != null ? attachments.size() : 0);
+                    to, hasAttachments ? attachments.size() : 0);
         } catch (Exception e) {
             log.error("❌ Échec envoi email SMTP à {}: {}", to, e.getMessage(), e);
             throw new RuntimeException("Impossible d'envoyer l'email: " + e.getMessage(), e);

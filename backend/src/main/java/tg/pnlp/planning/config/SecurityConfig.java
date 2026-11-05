@@ -56,6 +56,28 @@ public class SecurityConfig {
                         .requestMatchers("/auth/register").permitAll()
                         .requestMatchers("/auth/password/**").permitAll()
 
+                        // ============================================================
+                        // ✅ NOUVEAU : Autoriser les ressources statiques du frontend Angular
+                        // Sans ce bloc, Spring Security bloque l'accès à /api/ (403)
+                        // ============================================================
+                        .requestMatchers(
+                                "/",
+                                "/index.html",
+                                "/favicon.ico",
+                                "/*.js",
+                                "/*.css",
+                                "/*.woff",
+                                "/*.woff2",
+                                "/*.ttf",
+                                "/*.eot",
+                                "/*.svg",
+                                "/*.png",
+                                "/*.jpg",
+                                "/*.ico",
+                                "/assets/**",
+                                "/media/**"
+                        ).permitAll()
+
                         .requestMatchers(
                                 "/swagger-ui/**", "/swagger-ui.html",
                                 "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**"

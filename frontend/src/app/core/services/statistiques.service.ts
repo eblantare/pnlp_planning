@@ -19,7 +19,7 @@ export interface ActiviteResume {
     statut?: string;
     zone?: string;
     typeLieu?: string;
-    auProgramme?: boolean;   // ✅ NOUVEAU
+    auProgramme?: boolean;
 }
 
 export interface StatistiquesAgent {
@@ -35,21 +35,19 @@ export interface StatistiquesAgent {
     joursOuvrables: number;
     tauxOccupation: number;
 
-    // ✅ Statuts possibles (AU_PROGRAMME remplace OCCUPE pour les agents au programme)
     statut: 'EN_MISSION' | 'AU_PROGRAMME' | 'OCCUPE' | 'DISPONIBLE' | 'INACTIF';
 
-    // ✅ NOUVEAU : libellé de la tâche (en cours ou à venir)
     tacheEnCours?: string;
     periodeActuelle?: string;
+    taches?: ActiviteResume[];
 
     joursDetails?: JourOccupation[];
     activites?: ActiviteResume[];
 
-    // Compteurs RÉSIDENT / NON_RÉSIDENT
     missionsResident?: number;
     missionsNonResident?: number;
     missionsTotal?: number;
-    missionsProgramme?: number;   // ✅ NOUVEAU
+    missionsProgramme?: number;
 
     joursResident?: number;
     joursNonResident?: number;
@@ -79,7 +77,7 @@ export interface StatistiquesGlobales {
     totalAgents: number;
     agentsActifs: number;
     agentsEnMission: number;
-    agentsAuProgramme: number;   // ✅ NOUVEAU
+    agentsAuProgramme: number;
     agentsOccupes: number;
     agentsDisponibles: number;
     agentsInactifs: number;
@@ -92,6 +90,9 @@ export interface StatistiquesGlobales {
     repartitionMensuelle: { [mois: string]: number };
     missionsParAgent: { [nom: string]: number };
     repartitionParFinancement?: FinancementStat[];
+
+    // ✅ NOUVEAU
+    repartitionStatuts?: { [statut: string]: number };
 }
 
 export type ModePeriode = 'SEMAINE' | 'MOIS' | 'ANNEE' | 'INTERVALLE';

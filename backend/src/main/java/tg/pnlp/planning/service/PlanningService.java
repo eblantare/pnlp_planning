@@ -101,18 +101,16 @@ public class PlanningService {
             agentZones = dto.getAgentZones() != null ? dto.getAgentZones() : Map.of();
         }
 
+        if (estAuProgramme && !agentIds.isEmpty()) {
+            verifierAgentsPasEnMission(agentIds, activite.getDateDebut(), activite.getDateFin());
+        }
+
         List<ConflitAgentDTO> conflits = new ArrayList<>();
         if (!agentIds.isEmpty() && !estAuProgramme && statutInitial != Activite.StatutActivite.BROUILLON) {
             conflits = detecterConflits(activite, agentIds, agentIdsForces);
         }
-        // Dans creerActivite, après :
-//   List<ConflitAgentDTO> conflits = new ArrayList<>();
-//   if (!agentIds.isEmpty() && !estAuProgramme && statutInitial != BROUILLON) {
-//       conflits = detecterConflits(...);
-//   }
 
         if (!conflits.isEmpty()) {
-            // ✅ NOUVEAU : sauvegarder en attente de validation N1
             Activite.StatutActivite statutCible = (dto.getStatut() != null
                     && dto.getStatut().equalsIgnoreCase("PLANIFIEE"))
                     ? Activite.StatutActivite.EN_ATTENTE_VALIDATION
@@ -124,7 +122,6 @@ public class PlanningService {
             }
             activite = activiteRepository.save(activite);
 
-            // Créer les affectations en marquant celles en conflit
             Set<UUID> agentIdsEnConflit = conflits.stream()
                     .map(ConflitAgentDTO::getAgentId)
                     .collect(java.util.stream.Collectors.toSet());
@@ -145,9 +142,6 @@ public class PlanningService {
                 }
             }
 
-            // Notifier le validateur N1
-            notificationService.notifierValidateur(activite, 1);
-
             List<Affectation> affectations = affectationRepository.findByActiviteIdWithAgent(activite.getId());
             return ReponseCreationActiviteDTO.builder()
                     .succes(true)
@@ -162,7 +156,6 @@ public class PlanningService {
         if (!agentIds.isEmpty()) {
             creerAffectations(activite, agentIds, agentZones);
 
-            // ✅ NOUVELLE RÈGLE : retirer les agents des activités au programme en chevauchement
             if (!estAuProgramme && activite.getDateDebut() != null && activite.getDateFin() != null) {
                 retirerAgentsDesActivitesProgramme(agentIds, activite.getDateDebut(), activite.getDateFin());
             }
@@ -175,6 +168,37 @@ public class PlanningService {
                 .activite(convertToDTOWithAffectations(activite, affectations))
                 .message("Activité créée avec succès")
                 .build();
+    }
+
+    private void verifierAgentsPasEnMission(List<UUID> agentIds, LocalDate debut, LocalDate fin) {
+        if (agentIds == null || agentIds.isEmpty() || debut == null || fin == null) return;
+
+        List<String> agentsEnMission = new ArrayList<>();
+
+        for (UUID agentId : agentIds) {
+            List<Affectation> affectations = affectationRepository
+                    .findByAgentIdAndActiviteDateDebutLessThanEqualAndActiviteDateFinGreaterThanEqual(
+                            agentId, fin, debut);
+
+            for (Affectation aff : affectations) {
+                Activite autreActivite = aff.getActivite();
+                if (autreActivite != null
+                        && autreActivite.getStatut() == Activite.StatutActivite.EN_COURS
+                        && !Boolean.TRUE.equals(autreActivite.getAuProgramme())) {
+                    Agent agent = agentRepository.findById(agentId).orElse(null);
+                    if (agent != null) {
+                        agentsEnMission.add(agent.getNomComplet());
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!agentsEnMission.isEmpty()) {
+            throw new BusinessException(
+                    "Impossible d'affecter ces agents à une activité au programme : ils sont déjà en mission. " +
+                            "Agents concernés : " + String.join(", ", agentsEnMission));
+        }
     }
 
     // ============================================================
@@ -225,7 +249,6 @@ public class PlanningService {
         List<ConflitAgentDTO> conflits = new ArrayList<>();
         if (activite.getDateDebut() == null || activite.getDateFin() == null) return conflits;
 
-        // ✅ Dédoublonner les agentIds AVANT la boucle
         List<UUID> agentIdsUniques = agentIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
@@ -237,7 +260,6 @@ public class PlanningService {
             Agent agent = agentRepository.findById(agentId)
                     .orElseThrow(() -> new ResourceNotFoundException("Agent non trouvé: " + agentId));
 
-            // --- indisponibilités (inchangé) ---
             List<Indisponibilite> indispos = indisponibiliteRepository
                     .findByAgentIdAndDateDebutLessThanEqualAndDateFinGreaterThanEqual(
                             agentId, activite.getDateFin(), activite.getDateDebut());
@@ -251,7 +273,6 @@ public class PlanningService {
                         .build());
             }
 
-            // --- affectations simultanées (inchangé) ---
             List<Affectation> affectations = affectationRepository
                     .findByAgentIdAndActiviteDateDebutLessThanEqualAndActiviteDateFinGreaterThanEqual(
                             agentId, activite.getDateFin(), activite.getDateDebut());
@@ -263,7 +284,6 @@ public class PlanningService {
 
                 Activite autreActivite = aff.getActivite();
 
-                // ✅ RÈGLE R1 : ignorer les activités au programme
                 if (Boolean.TRUE.equals(autreActivite.getAuProgramme())) {
                     continue;
                 }
@@ -288,7 +308,6 @@ public class PlanningService {
             }
         }
 
-        // ✅ DÉDOUBLONNAGE FINAL : une seule ligne par (agentId, typeConflit, activiteConflit)
         Map<String, ConflitAgentDTO> uniques = new LinkedHashMap<>();
         for (ConflitAgentDTO c : conflits) {
             String cle = c.getAgentId() + "|" + c.getTypeConflit() + "|"
@@ -300,16 +319,6 @@ public class PlanningService {
         return new ArrayList<>(uniques.values());
     }
 
-    /**
-     * ✅ NOUVELLE MÉTHODE
-     *
-     * Pour chaque agent de `agentIds`, retire son affectation des activités
-     * AU PROGRAMME qui chevauchent la période [debut, fin].
-     *
-     * Après retrait :
-     *   - Si l'activité au programme n'a plus AUCUN agent → statut = TERMINEE.
-     *   - Sinon → statut inchangé.
-     */
     private void retirerAgentsDesActivitesProgramme(List<UUID> agentIds,
                                                     LocalDate debut,
                                                     LocalDate fin) {
@@ -319,32 +328,22 @@ public class PlanningService {
                 activiteRepository.findActivitesProgrammeChevauchantesPourAgents(debut, fin, agentIds);
 
         for (Activite prog : activitesProgrammeEnConflit) {
-            // Retirer l'affectation des agents concernés
             affectationRepository.deleteByActiviteIdAndAgentIdIn(prog.getId(), agentIds);
             affectationRepository.flush();
 
-            // Compter les agents restants
             long restants = affectationRepository.countByActiviteId(prog.getId());
 
             if (restants == 0) {
-                // ✅ R3 : plus aucun agent → TERMINEE
                 prog.setStatut(Activite.StatutActivite.TERMINEE);
                 activiteRepository.save(prog);
                 log.info("Activité au programme '{}' passée en TERMINEE (plus aucun agent).", prog.getTitre());
             } else {
-                // ✅ R4 : il reste des agents → statut inchangé
                 log.info("Activité au programme '{}' : {} agent(s) retiré(s), {} restant(s). Statut inchangé.",
                         prog.getTitre(), agentIds.size(), restants);
             }
         }
     }
 
-    /**
-     * ✅ NOUVELLE MÉTHODE
-     *
-     * Si on ajoute des agents à une activité AU PROGRAMME qui est TERMINEE,
-     * on la repasse à PLANIFIEE (statut actif).
-     */
     private void reactiverActiviteProgrammeSiBesoin(Activite activite) {
         if (!Boolean.TRUE.equals(activite.getAuProgramme())) return;
         if (activite.getStatut() != Activite.StatutActivite.TERMINEE) return;
@@ -414,6 +413,13 @@ public class PlanningService {
             }
         }
 
+        // ✅ NOUVEAU : Si l'activité était RENVOYE_POUR_CORRECTION, on force le passage en EN_ATTENTE_VALIDATION
+        if (ancienStatut == Activite.StatutActivite.RENVOYE_POUR_CORRECTION
+                && nouveauStatut != Activite.StatutActivite.BROUILLON) {
+            nouveauStatut = Activite.StatutActivite.EN_ATTENTE_VALIDATION;
+            activite.setNiveauValidationActuel(1);
+        }
+
         validerActivite(dto, nouveauStatut);
 
         if (dto.getDateDebut() != null && dto.getDateFin() != null
@@ -451,6 +457,10 @@ public class PlanningService {
         List<UUID> agentIdsForces = dto.getAgentIdsForces() != null ? dto.getAgentIdsForces() : List.of();
         Map<UUID, String> agentZones = dto.getAgentZones() != null ? dto.getAgentZones() : Map.of();
 
+        if (estAuProgramme && !agentIds.isEmpty()) {
+            verifierAgentsPasEnMission(agentIds, activite.getDateDebut(), activite.getDateFin());
+        }
+
         if (nouveauStatut == Activite.StatutActivite.BROUILLON) {
             affectationRepository.deleteByActiviteId(id);
             affectationRepository.flush();
@@ -462,11 +472,10 @@ public class PlanningService {
         }
 
         if (!conflits.isEmpty()) {
-            // ✅ NOUVEAU : sauvegarder en attente de validation
             Activite.StatutActivite statutCible = (dto.getStatut() != null
                     && dto.getStatut().equalsIgnoreCase("PLANIFIEE"))
                     ? Activite.StatutActivite.EN_ATTENTE_VALIDATION
-                    : nouveauStatut;   // ✅ CORRIGÉ : nouveauStatut au lieu de statutInitial
+                    : nouveauStatut;
 
             activite.setStatut(statutCible);
             if (statutCible == Activite.StatutActivite.EN_ATTENTE_VALIDATION) {
@@ -474,11 +483,9 @@ public class PlanningService {
             }
             activite = activiteRepository.save(activite);
 
-            // Supprimer les anciennes affectations pour recréer proprement
             affectationRepository.deleteByActiviteId(id);
             affectationRepository.flush();
 
-            // Créer les affectations en marquant celles en conflit
             Set<UUID> agentIdsEnConflit = conflits.stream()
                     .map(ConflitAgentDTO::getAgentId)
                     .collect(java.util.stream.Collectors.toSet());
@@ -499,9 +506,6 @@ public class PlanningService {
                 }
             }
 
-            // Notifier le validateur N1
-            notificationService.notifierValidateur(activite, 1);
-
             List<Affectation> affectations = affectationRepository.findByActiviteIdWithAgent(activite.getId());
             return ReponseCreationActiviteDTO.builder()
                     .succes(true)
@@ -519,12 +523,10 @@ public class PlanningService {
             if (!agentIds.isEmpty()) {
                 creerAffectations(activite, agentIds, agentZones);
 
-                // ✅ R5 : si au programme et TERMINEE, réactiver en PLANIFIEE
                 if (estAuProgramme) {
                     reactiverActiviteProgrammeSiBesoin(activite);
                 }
 
-                // ✅ R2-R3 : retirer les agents des autres activités au programme en conflit
                 if (!estAuProgramme && activite.getDateDebut() != null && activite.getDateFin() != null) {
                     retirerAgentsDesActivitesProgramme(agentIds, activite.getDateDebut(), activite.getDateFin());
                 }
@@ -569,6 +571,15 @@ public class PlanningService {
                 .activite(convertToDTOWithAffectations(activite, affectations))
                 .message("Activité modifiée avec succès")
                 .build();
+    }
+
+    @Transactional
+    public void confirmerSoumission(UUID id) {
+        Activite activite = getActiviteOrThrow(id);
+        if (activite.getStatut() == Activite.StatutActivite.EN_ATTENTE_VALIDATION) {
+            notificationService.notifierValidateur(activite, 1);
+            log.info("Soumission confirmée. Notification envoyée au validateur pour l'activité: {}", activite.getTitre());
+        }
     }
 
     // ============================================================
@@ -819,6 +830,16 @@ public class PlanningService {
         if (ancienStatut == Activite.StatutActivite.PLANIFIEE
                 && newStatut == Activite.StatutActivite.EN_COURS) {
             validerPassageEnCours(activite);
+        }
+
+        if (ancienStatut == Activite.StatutActivite.EN_COURS
+                && newStatut == Activite.StatutActivite.TERMINEE) {
+            if (activite.getDateFin() != null && LocalDate.now().isBefore(activite.getDateFin())) {
+                throw new BusinessException(
+                        "Impossible de terminer cette activité : la date de fin ("
+                                + activite.getDateFin().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                                + ") n'est pas encore atteinte.");
+            }
         }
 
         if (newStatut == Activite.StatutActivite.BROUILLON
@@ -1076,7 +1097,6 @@ public class PlanningService {
                 .typeLieu(activite.getTypeLieu() != null ? activite.getTypeLieu().name() : null)
                 .auProgramme(activite.getAuProgramme())
                 .statut(activite.getStatut().name())
-                // ✅ CRITIQUE : sans ces 3 champs, le validateur N2 ne voit rien
                 .niveauValidationActuel(activite.getNiveauValidationActuel())
                 .valideParNiveau(activite.getValideParNiveau())
                 .renvoyeParNiveau(activite.getRenvoyeParNiveau())

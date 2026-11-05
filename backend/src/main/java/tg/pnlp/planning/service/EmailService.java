@@ -299,21 +299,46 @@ public class EmailService {
     private String buildEmailResetHtml(Utilisateur user, String resetLink) {
         return "<!DOCTYPE html>"
                 + "<html><head><meta charset='UTF-8'></head>"
-                + "<body style='font-family: Arial, sans-serif; background: #F3F4F6; padding: 20px;'>"
+                + "<body style='font-family: Arial, sans-serif; background: #F3F4F6; padding: 20px; margin: 0;'>"
                 + "<div style='max-width: 600px; margin: 0 auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.1);'>"
-                + "<div style='background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 100%); padding: 30px; text-align: center;'>"
+
+                // En-tête
+                + "<div style='background-color: #1B5E20; padding: 30px; text-align: center;'>"
                 + "<h1 style='color: white; margin: 0; font-size: 24px;'>PNLP Planning</h1>"
-                + "<p style='color: rgba(255,255,255,0.9); margin: 8px 0 0 0; font-size: 14px;'>Programme National de Lutte contre le Paludisme</p>"
+                + "<p style='color: #E8F5E9; margin: 8px 0 0 0; font-size: 14px;'>Programme National de Lutte contre le Paludisme</p>"
                 + "</div>"
+
+                // Corps
                 + "<div style='padding: 30px;'>"
                 + "<h2 style='color: #1B5E20; margin-top: 0;'>Réinitialisation de mot de passe</h2>"
                 + "<p style='color: #374151; line-height: 1.6;'>Bonjour <strong>" + user.getUsername() + "</strong>,</p>"
                 + "<p style='color: #374151; line-height: 1.6;'>Vous avez demandé la réinitialisation de votre mot de passe.</p>"
-                + "<div style='text-align: center; margin: 30px 0;'>"
-                + "<a href='" + resetLink + "' style='display: inline-block; background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 100%); color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600;'>Réinitialiser mon mot de passe</a>"
+
+                // ✅ LE BOUTON COMPATIBLE YAHOO (Tableau HTML)
+                + "<table width='100%' border='0' cellspacing='0' cellpadding='0' style='margin: 30px 0;'>"
+                + "  <tr>"
+                + "    <td align='center'>"
+                + "      <table border='0' cellspacing='0' cellpadding='0'>"
+                + "        <tr>"
+                + "          <td align='center' bgcolor='#2E7D32' style='border-radius: 8px;'>"
+                + "            <a href='" + resetLink + "' target='_blank' style='font-size: 16px; font-family: Arial, sans-serif; color: #ffffff; text-decoration: none; padding: 15px 30px; border-radius: 8px; border: 1px solid #2E7D32; display: inline-block; font-weight: bold;'>Réinitialiser mon mot de passe</a>"
+                + "          </td>"
+                + "        </tr>"
+                + "      </table>"
+                + "    </td>"
+                + "  </tr>"
+                + "</table>"
+
+                // ✅ LE LIEN DE SECOURS (si le bouton ne marche toujours pas)
+                + "<p style='color: #6B7280; font-size: 13px; line-height: 1.6; text-align: center;'>"
+                + "Si le bouton ne fonctionne pas, copiez-collez ce lien dans votre navigateur :<br>"
+                + "<a href='" + resetLink + "' style='color: #1B5E20; word-break: break-all;'>" + resetLink + "</a>"
+                + "</p>"
+
+                + "<p style='color: #6B7280; font-size: 13px; line-height: 1.6; margin-top: 20px;'>Ce lien est valide pendant <strong>30 minutes</strong>.</p>"
                 + "</div>"
-                + "<p style='color: #6B7280; font-size: 13px; line-height: 1.6;'>Ce lien est valide pendant <strong>30 minutes</strong>.</p>"
-                + "</div>"
+
+                // Pied de page
                 + "<div style='background: #F9FAFB; padding: 20px; text-align: center; border-top: 1px solid #E5E7EB;'>"
                 + "<p style='color: #9CA3AF; font-size: 12px; margin: 0;'>© 2026 PNLP - Tous droits réservés</p>"
                 + "</div></div></body></html>";

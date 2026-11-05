@@ -38,4 +38,7 @@ public class StatistiquesGlobalesDTO {
 
     // ✅ NOUVEAU : répartition par source de financement
     private List<FinancementStatDTO> repartitionParFinancement;
+
+    // ✅ NOUVEAU : répartition des activités par statut
+    private Map<String, Integer> repartitionStatuts;
 }

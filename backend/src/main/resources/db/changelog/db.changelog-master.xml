@@ -21,6 +21,7 @@
     <include file="db/changelog/024-fix-statut-check.xml"/>
     <include file="db/changelog/024-valide-par-niveau.xml"/>
     <include file="db/changelog/025-seed-admin.yaml"/>
+    <include file="db/changelog/034-insert-new-profils.xml"/>
 
 
 </databaseChangeLog>

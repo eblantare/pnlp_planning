@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -56,24 +57,12 @@ public class StatistiquesService {
         return jours;
     }
 
-    /**
-     * ✅ Calcule les jours de mission UNIQUES (dédupliqués par jour calendaire).
-     *
-     * RÈGLE MÉTIER :
-     *   - On ignore les activités AU PROGRAMME et les statuts non comptables
-     *     (TERMINEE, ANNULEE, REPORTEE, BROUILLON).
-     *   - ✅ Bonus +1 jour UNIQUEMENT pour les activités NON_RESIDENT.
-     *      (Les activités au programme sont déjà exclues en amont, donc le
-     *      bonus ne s'applique JAMAIS pour elles.)
-     */
     private int calculerJoursMissionUniques(Set<Activite> activites, LocalDate debutMois, LocalDate finMois) {
         Set<LocalDate> joursUniques = new HashSet<>();
         int bonusNonResident = 0;
 
         for (Activite act : activites) {
             if (!aDesDatesValides(act)) continue;
-
-            // ✅ Exclut : au programme + TERMINEE/ANNULEE/REPORTEE/BROUILLON
             if (estActiviteNonComptable(act)) continue;
 
             LocalDate debut = act.getDateDebut().isBefore(debutMois) ? debutMois : act.getDateDebut();
@@ -84,8 +73,6 @@ public class StatistiquesService {
                 current = current.plusDays(1);
             }
 
-            // ✅ Bonus +1 UNIQUEMENT si NON_RESIDENT
-            //    (les activités au programme sont déjà filtrées ci-dessus)
             if (act.getTypeLieu() == Activite.TypeLieu.NON_RESIDENT) {
                 bonusNonResident++;
             }
@@ -93,15 +80,6 @@ public class StatistiquesService {
         return joursUniques.size() + bonusNonResident;
     }
 
-    /**
-     * ✅ Calcule les jours RÉSIDENT et NON_RÉSIDENT séparément (dédupliqués).
-     *
-     * RÈGLE MÉTIER :
-     *   - On ignore les activités AU PROGRAMME et les statuts non comptables.
-     *   - ✅ Bonus +1 jour UNIQUEMENT pour les activités NON_RESIDENT.
-     *
-     * Renvoie [joursResident, joursNonResident].
-     */
     private int[] calculerJoursParType(Set<Activite> activites, LocalDate debutMois, LocalDate finMois) {
         Set<LocalDate> joursResident = new HashSet<>();
         Set<LocalDate> joursNonResident = new HashSet<>();
@@ -109,8 +87,6 @@ public class StatistiquesService {
 
         for (Activite act : activites) {
             if (!aDesDatesValides(act)) continue;
-
-            // ✅ Exclut : au programme + TERMINEE/ANNULEE/REPORTEE/BROUILLON
             if (estActiviteNonComptable(act)) continue;
 
             LocalDate debut = act.getDateDebut().isBefore(debutMois) ? debutMois : act.getDateDebut();
@@ -125,7 +101,6 @@ public class StatistiquesService {
                 current = current.plusDays(1);
             }
 
-            // ✅ Bonus +1 UNIQUEMENT si NON_RESIDENT
             if (!estResident) {
                 bonusNonResident++;
             }
@@ -137,29 +112,19 @@ public class StatistiquesService {
         };
     }
 
-    /**
-     * ✅ Détermine le statut d'un agent à une date de référence.
-     * - INACTIF       : agent désactivé
-     * - EN_MISSION    : mission (hors programme) en cours à la date de référence
-     * - AU_PROGRAMME  : agent a une activité au programme dans la période
-     * - OCCUPE        : agent a uniquement des activités TERMINEE dans la période
-     * - DISPONIBLE    : aucune activité
-     */
     private String determinerStatut(Agent agent, Set<Activite> activites, LocalDate dateReference) {
         if (!agent.getActif()) return "INACTIF";
 
         Set<Activite> activitesComptables = activites.stream()
                 .filter(this::aDesDatesValides)
                 .filter(a -> !estActiviteNonComptable(a))
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
-        // 1. Mission en cours à la date de référence
         boolean enMission = activitesComptables.stream()
                 .anyMatch(a -> !dateReference.isBefore(a.getDateDebut())
                         && !dateReference.isAfter(a.getDateFin()));
         if (enMission) return "EN_MISSION";
 
-        // 2. Au programme
         boolean auProgramme = activites.stream()
                 .anyMatch(a -> aDesDatesValides(a)
                         && estActiviteProgramme(a)
@@ -168,7 +133,6 @@ public class StatistiquesService {
                         || a.getStatut() == Activite.StatutActivite.REPORTEE));
         if (auProgramme) return "AU_PROGRAMME";
 
-        // 3. Occupé
         boolean aDesActivitesTerminees = activites.stream()
                 .anyMatch(a -> aDesDatesValides(a)
                         && !estActiviteProgramme(a)
@@ -178,10 +142,6 @@ public class StatistiquesService {
         return "DISPONIBLE";
     }
 
-    /**
-     * ✅ Compte les missions RÉSIDENT et NON_RÉSIDENT en EXCLUANT les activités au programme.
-     *    Renvoie [resident, nonResident].
-     */
     private int[] compterMissionsParType(Set<Activite> activites) {
         int resident = 0;
         int nonResident = 0;
@@ -198,9 +158,6 @@ public class StatistiquesService {
         return new int[]{resident, nonResident};
     }
 
-    /**
-     * ✅ Vrai si le statut de l'activité ne doit pas être compté.
-     */
     private boolean estStatutNonComptable(Activite act) {
         if (act == null || act.getStatut() == null) return false;
         Activite.StatutActivite s = act.getStatut();
@@ -210,9 +167,6 @@ public class StatistiquesService {
                 || s == Activite.StatutActivite.BROUILLON;
     }
 
-    /**
-     * ✅ Compte les activités AU PROGRAMME (hors statuts non comptables).
-     */
     private int compterMissionsProgramme(Set<Activite> activites) {
         if (activites == null) return 0;
         return (int) activites.stream()
@@ -221,17 +175,10 @@ public class StatistiquesService {
                 .count();
     }
 
-    /**
-     * ✅ Vérifie si l'activité est "au programme".
-     */
     private boolean estActiviteProgramme(Activite act) {
         return act != null && Boolean.TRUE.equals(act.getAuProgramme());
     }
 
-    /**
-     * ✅ Vrai si l'activité NE DOIT PAS être comptée dans les statistiques
-     *    des jours de mission (elle est au programme OU dans un statut non comptable).
-     */
     private boolean estActiviteNonComptable(Activite act) {
         if (act == null) return true;
         if (estActiviteProgramme(act)) return true;
@@ -261,11 +208,21 @@ public class StatistiquesService {
                 .build();
     }
 
-    /**
-     * ✅ Calcule le libellé de la tâche en cours ou à venir à la date de référence.
-     * - EN_MISSION   → tâche en cours à la date de référence
-     * - AU_PROGRAMME → prochaine tâche à venir
-     */
+    private List<ActiviteResumeDTO> extraireTaches(Set<Activite> activitesAgent) {
+        if (activitesAgent == null || activitesAgent.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return activitesAgent.stream()
+                .filter(this::aDesDatesValides)
+                .filter(a -> a.getStatut() == Activite.StatutActivite.EN_COURS
+                        || a.getStatut() == Activite.StatutActivite.PLANIFIEE
+                        || a.getStatut() == Activite.StatutActivite.EN_ATTENTE_VALIDATION
+                        || a.getStatut() == Activite.StatutActivite.RENVOYE_POUR_CORRECTION)
+                .sorted(Comparator.comparing(Activite::getDateDebut))
+                .map(this::convertToActiviteResume)
+                .toList();
+    }
+
     private String[] calculerTacheEtPeriode(Set<Activite> activitesAgent,
                                             String statut,
                                             LocalDate dateReference) {
@@ -306,11 +263,6 @@ public class StatistiquesService {
         return new String[]{tache, periode};
     }
 
-    /**
-     * ✅ Calcule la date de référence pour une période :
-     *    - Si aujourd'hui ∈ [debut, fin] → aujourd'hui
-     *    - Sinon → le dernier jour de la période
-     */
     private LocalDate calculerDateReference(LocalDate debut, LocalDate fin) {
         LocalDate aujourdHui = LocalDate.now();
         return (!aujourdHui.isBefore(debut) && !aujourdHui.isAfter(fin))
@@ -370,6 +322,8 @@ public class StatistiquesService {
             String tacheEnCours = tacheEtPeriode[0];
             String periodeActuelle = tacheEtPeriode[1];
 
+            List<ActiviteResumeDTO> taches = extraireTaches(activitesAgent);
+
             int[] compteurs = compterMissionsParType(activitesAgent);
             int[] joursParType = calculerJoursParType(activitesAgent, debut, fin);
 
@@ -398,6 +352,7 @@ public class StatistiquesService {
                     .statut(statut)
                     .tacheEnCours(tacheEnCours)
                     .periodeActuelle(periodeActuelle)
+                    .taches(taches)
                     .missionsResident(compteurs[0])
                     .missionsNonResident(compteurs[1])
                     .missionsTotal(missionsTotal)
@@ -466,6 +421,17 @@ public class StatistiquesService {
 
         List<FinancementStatDTO> repartitionFinancement = calculerRepartitionFinancement(activites);
 
+        // ✅ NOUVEAU : Calcul de la répartition par statut
+        Map<String, Integer> repartitionStatuts = new LinkedHashMap<>();
+        for (Activite.StatutActivite s : Activite.StatutActivite.values()) {
+            repartitionStatuts.put(s.name(), 0);
+        }
+        for (Activite act : activites) {
+            if (act.getStatut() != null) {
+                repartitionStatuts.merge(act.getStatut().name(), 1, Integer::sum);
+            }
+        }
+
         return StatistiquesGlobalesDTO.builder()
                 .annee(annee)
                 .mois(mois)
@@ -489,6 +455,7 @@ public class StatistiquesService {
                 .repartitionMensuelle(repartitionMensuelle)
                 .missionsParAgent(missionsParAgent)
                 .repartitionParFinancement(repartitionFinancement)
+                .repartitionStatuts(repartitionStatuts) // ✅ AJOUT
                 .build();
     }
 
@@ -562,6 +529,8 @@ public class StatistiquesService {
             String tacheEnCours = tacheEtPeriode[0];
             String periodeActuelle = tacheEtPeriode[1];
 
+            List<ActiviteResumeDTO> taches = extraireTaches(activitesAgent);
+
             int[] compteurs = compterMissionsParType(activitesAgent);
             int[] joursParType = calculerJoursParType(activitesAgent, debut, fin);
 
@@ -590,6 +559,7 @@ public class StatistiquesService {
                     .statut(statut)
                     .tacheEnCours(tacheEnCours)
                     .periodeActuelle(periodeActuelle)
+                    .taches(taches)
                     .joursDetails(joursDetails)
                     .activites(activitesResume)
                     .missionsResident(compteurs[0])
@@ -654,6 +624,17 @@ public class StatistiquesService {
 
         List<FinancementStatDTO> repartitionFinancement = calculerRepartitionFinancement(activites);
 
+        // ✅ NOUVEAU : Calcul de la répartition par statut
+        Map<String, Integer> repartitionStatuts = new LinkedHashMap<>();
+        for (Activite.StatutActivite s : Activite.StatutActivite.values()) {
+            repartitionStatuts.put(s.name(), 0);
+        }
+        for (Activite act : activites) {
+            if (act.getStatut() != null) {
+                repartitionStatuts.merge(act.getStatut().name(), 1, Integer::sum);
+            }
+        }
+
         return StatistiquesGlobalesDTO.builder()
                 .annee(anneeRef)
                 .mois(debut.getMonthValue())
@@ -678,6 +659,7 @@ public class StatistiquesService {
                 .repartitionMensuelle(repartitionMensuelle)
                 .missionsParAgent(missionsParAgent)
                 .repartitionParFinancement(repartitionFinancement)
+                .repartitionStatuts(repartitionStatuts) // ✅ AJOUT
                 .build();
     }
 
@@ -727,6 +709,8 @@ public class StatistiquesService {
         String tacheEnCours = tacheEtPeriode[0];
         String periodeActuelle = tacheEtPeriode[1];
 
+        List<ActiviteResumeDTO> taches = extraireTaches(activitesAgent);
+
         int[] compteurs = compterMissionsParType(activitesAgent);
         int[] joursParType = calculerJoursParType(activitesAgent, debut, fin);
 
@@ -755,6 +739,7 @@ public class StatistiquesService {
                 .statut(statut)
                 .tacheEnCours(tacheEnCours)
                 .periodeActuelle(periodeActuelle)
+                .taches(taches)
                 .joursDetails(joursDetails)
                 .activites(activitesResume)
                 .missionsResident(compteurs[0])

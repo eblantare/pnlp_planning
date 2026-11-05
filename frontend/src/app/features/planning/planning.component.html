@@ -1,4 +1,17 @@
 <div class="planning-container">
+
+    <!-- ✅ TOASTS (en haut à droite, au-dessus de tout) -->
+    <div class="toast-container">
+        <div *ngFor="let t of toasts"
+             class="toast-item"
+             [ngClass]="'toast-' + t.type"
+             (click)="removeToast(t.id)">
+            <span class="toast-icon">{{ t.type === 'success' ? '✓' : '✕' }}</span>
+            <span class="toast-message">{{ t.message }}</span>
+            <button class="toast-close" (click)="removeToast(t.id); $event.stopPropagation()">×</button>
+        </div>
+    </div>
+
     <!-- En-tête -->
     <div class="planning-header">
         <div>
@@ -9,14 +22,6 @@
                 class="btn-fab" (click)="openCreateForm()" title="Nouvelle activité">
             <span class="fab-icon">+</span>
         </button>
-    </div>
-
-    <!-- Notifications -->
-    <div *ngIf="successMessage" class="alert alert-success">
-        <span class="alert-icon">✓</span> {{ successMessage }}
-    </div>
-    <div *ngIf="errorMessage" class="alert alert-danger">
-        <span class="alert-icon">✕</span> {{ errorMessage }}
     </div>
 
     <!-- Statistiques -->
@@ -294,6 +299,27 @@
                     </p>
                 </div>
                 <button class="close-btn" (click)="closeForm()">×</button>
+            </div>
+
+            <!-- ✅ BANDEAU MODE BROUILLON (DÉPLACÉ ICI) -->
+            <div class="form-section" *ngIf="isBrouillon() && showBrouillonInfo" style="padding: 15px 20px 0 20px;">
+                <div class="alert alert-warning alert-dismissible" style="margin-bottom: 0; position: relative;">
+                    <span class="alert-icon">ℹ️</span>
+                    <div style="flex: 1;">
+                        <strong>Mode Brouillon</strong>
+                        <p style="margin: 6px 0 0 0;">
+                            Cette activité sera enregistrée <strong>sans dates, lieu ni participants</strong>.
+                            Lorsque vous passerez le statut à <strong>Planifiée</strong>,
+                            ces champs deviendront obligatoires et vous pourrez associer les agents.
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="alert-close-btn"
+                            (click)="fermerBrouillonInfo()"
+                            title="Fermer ce message">
+                        ×
+                    </button>
+                </div>
             </div>
 
             <div class="modal-body">
@@ -751,21 +777,6 @@
                             </div>
                         </div>
                     </div>
-
-                    <!-- Message BROUILLON -->
-                    <div class="form-section" *ngIf="isBrouillon()">
-                        <div class="alert alert-warning" style="margin-bottom: 0;">
-                            <span class="alert-icon">ℹ️</span>
-                            <div>
-                                <strong>Mode Brouillon</strong>
-                                <p style="margin: 6px 0 0 0;">
-                                    Cette activité sera enregistrée <strong>sans dates, lieu ni participants</strong>.
-                                    Lorsque vous passerez le statut à <strong>Planifiée</strong>,
-                                    ces champs deviendront obligatoires et vous pourrez associer les agents.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
                 </form>
             </div>
 
@@ -1055,6 +1066,7 @@
             </div>
         </div>
     </div>
+
     <!-- ============================================================ -->
     <!-- ✅ MODAL DE TRAITEMENT DES CONFLITS (VALIDATEUR) - REDESIGNÉ -->
     <!-- ============================================================ -->
@@ -1293,11 +1305,11 @@
                     </div>
                 </div>
 
-                <!-- Commentaire -->
+                <!-- Motif -->
                 <div class="comment-section">
                     <label class="comment-label">
                         <i class="pi pi-comment"></i>
-                        Commentaire
+                        Motif
                         <span class="comment-required-note">(obligatoire pour renvoi au planificateur)</span>
                     </label>
                     <textarea class="comment-textarea"

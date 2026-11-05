@@ -29,6 +29,9 @@ public class StatistiquesAgentDTO {
 
     private String tacheEnCours;
 
+    // ✅ NOUVEAU : Liste des tâches (utilise le DTO existant)
+    private List<ActiviteResumeDTO> taches;
+
     private List<JourOccupationDTO> joursDetails;
     private List<ActiviteResumeDTO> activites;
 

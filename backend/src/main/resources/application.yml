@@ -65,11 +65,13 @@ spring:
 
 # ============================================================
 # SERVEUR
+# ⚠️ Le context-path est défini par profil :
+#    - prod :  /api      (voir application-prod.yml)
+#    - local :  /api      (voir application-local.yml)
+#    - local-desktop : (aucun, servi à la racine /)
 # ============================================================
 server:
   port: ${PORT:8080}
-  servlet:
-    context-path: /api
 
 # ============================================================
 # APPLICATION

@@ -20,3 +20,14 @@ target/
 out/
 logs/
 .angular/
+
+# Fichiers locaux et sensibles
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+backend/src/main/resources/application-local-desktop.yml
+
+# Fichiers générés par Angular
+frontend/dist/

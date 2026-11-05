@@ -24,7 +24,7 @@ import java.util.List;
  * Seule une API HTTP sur port 443 fonctionne.
  */
 @Service
-@Profile("!local")
+@Profile("!local && !local-desktop")
 @Slf4j
 public class MailjetApiService implements EmailSender {
 

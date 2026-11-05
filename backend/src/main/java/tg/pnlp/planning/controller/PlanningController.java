@@ -85,6 +85,14 @@ public class PlanningController {
         return ResponseEntity.ok(planningService.changerStatut(id, statut));
     }
 
+    // ✅ NOUVEAU : Confirmer la soumission (envoie le mail au validateur)
+    @PostMapping("/activites/{id}/confirmer-soumission")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLANIFICATEUR')")
+    public ResponseEntity<Void> confirmerSoumission(@PathVariable UUID id) {
+        planningService.confirmerSoumission(id);
+        return ResponseEntity.ok().build();
+    }
+
     @DeleteMapping("/activites/{id}")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLANIFICATEUR')")
     public ResponseEntity<Void> supprimerActivite(@PathVariable UUID id) {

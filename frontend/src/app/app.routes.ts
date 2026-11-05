@@ -77,6 +77,28 @@ export const routes: Routes = [
         loadComponent: () => import('./features/profils/profils.component')
             .then(m => m.ProfilsComponent)
     },
+    // ✅ NOUVEAU : ARCHIVES
+    {
+        path: 'archives/tdr',
+        canActivate: [authGuard, permissionGuard],
+        data: { menu: 'ARCHIVES' },
+        loadComponent: () => import('./features/archives/archives-tdr/archives-tdr.component')
+            .then(m => m.ArchivesTdrComponent)
+    },
+    {
+        path: 'archives/ordres-mission',
+        canActivate: [authGuard, permissionGuard],
+        data: { menu: 'ARCHIVES' },
+        loadComponent: () => import('./features/archives/archives-om/archives-om.component')
+            .then(m => m.ArchivesOmComponent)
+    },
+    {
+        path: 'archives/lettres-invitation',
+        canActivate: [authGuard, permissionGuard],
+        data: { menu: 'ARCHIVES' },
+        loadComponent: () => import('./features/archives/archives-lettre/archives-lettre.component')
+            .then(m => m.ArchivesLettreComponent)
+    },
 
     // ============================================================
     // ACCÈS REFUSÉ
@@ -91,6 +113,6 @@ export const routes: Routes = [
     // ============================================================
     // REDIRECTIONS
     // ============================================================
-    { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+    { path: '', redirectTo: 'login', pathMatch: 'full' },
     { path: '**', redirectTo: 'login' }
 ];

@@ -293,6 +293,45 @@ export class DashboardComponent implements OnInit {
         .slice(0, 5);
   }
 
+  // ============================================================
+  // ✅ VISIBILITÉ DES CARTES SELON LES PERMISSIONS
+  // ============================================================
+
+  /**
+   * Statistiques rapides — visible uniquement pour :
+   * - Les admins utilisateurs / profils
+   * - Les profils ayant accès au menu STATISTIQUES
+   */
+  peutVoirStatistiquesRapides(): boolean {
+    return this.permissionService.peutCrudUtilisateurs()
+        || this.permissionService.peutCrudProfils()
+        || this.permissionService.aAccesAuMenu('STATISTIQUES');
+  }
+
+  /**
+   * Top agents du mois — visible uniquement pour :
+   * - Les planificateurs (crudPlanning)
+   * - Les gestionnaires d'agents (crudAgents)
+   * - Les profils ayant accès au menu AGENTS
+   */
+  peutVoirTopAgents(): boolean {
+    return this.permissionService.peutCrudPlanning()
+        || this.permissionService.peutCrudAgents()
+        || this.permissionService.aAccesAuMenu('AGENTS');
+  }
+
+  /**
+   * Accès rapides — visible uniquement pour :
+   * - Les admins utilisateurs
+   * - Les planificateurs
+   * - Les gestionnaires d'agents
+   */
+  peutVoirAccesRapides(): boolean {
+    return this.permissionService.peutCrudUtilisateurs()
+        || this.permissionService.peutCrudPlanning()
+        || this.permissionService.peutCrudAgents();
+  }
+
   // ========== UTILITAIRES ==========
   getMoisNom(mois: number): string {
     const moisNoms = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',

@@ -40,6 +40,12 @@ interface ConflitEditable {
     agentRemplacantNom?: string;
 }
 
+interface Toast {
+    id: number;
+    type: 'success' | 'error';
+    message: string;
+}
+
 @Component({
     selector: 'app-planning',
     standalone: true,
@@ -123,8 +129,14 @@ export class PlanningComponent implements OnInit {
     searchAgentByGroup: { [groupIndex: number]: string } = {};
 
     isLoading = false;
-    errorMessage = '';
-    successMessage = '';
+
+    // ✅ Nouveau système de toasts
+    toasts: Toast[] = [];
+    private toastIdCounter = 0;
+
+    // ✅ Gestion de la fermeture auto du bandeau "Mode Brouillon"
+    showBrouillonInfo = true;
+    private brouillonTimer: any = null;
 
     Math = Math;
 
@@ -383,6 +395,11 @@ export class PlanningComponent implements OnInit {
         this.slotsARemplacer = {};
         this.searchAgentByGroup = {};
         this.ajouterGroupe();
+
+        this.showBrouillonInfo = true;
+        if (this.brouillonTimer) clearTimeout(this.brouillonTimer);
+        this.brouillonTimer = setTimeout(() => this.showBrouillonInfo = false, 10000);
+
         this.showForm = true;
     }
 
@@ -476,6 +493,10 @@ export class PlanningComponent implements OnInit {
             this.ajouterGroupe();
         }
 
+        if (this.nouvelleActivite.statut === 'BROUILLON') {
+            this.afficherBrouillonInfoTemp();
+        }
+
         this.showForm = true;
     }
 
@@ -496,6 +517,12 @@ export class PlanningComponent implements OnInit {
         this.zoneGroups = [];
         this.slotsARemplacer = {};
         this.searchAgentByGroup = {};
+
+        if (this.brouillonTimer) {
+            clearTimeout(this.brouillonTimer);
+            this.brouillonTimer = null;
+        }
+        this.showBrouillonInfo = true;
     }
 
     calculerNombreJours(): void {
@@ -528,6 +555,7 @@ export class PlanningComponent implements OnInit {
             this.zoneGroups.forEach(g => g.agentIds = []);
             this.slotsARemplacer = {};
             this.showSuccess('Mode Brouillon : les participants seront associés lors de la planification');
+            this.afficherBrouillonInfoTemp();
         }
 
         if (ancienStatut === 'BROUILLON' && newStatut === 'PLANIFIEE') {
@@ -540,6 +568,28 @@ export class PlanningComponent implements OnInit {
                 this.showError(`Veuillez renseigner ${erreurs.join(', ')} avant de planifier.`);
             }
         }
+    }
+
+    /**
+     * ✅ Fermer manuellement le bandeau "Mode Brouillon"
+     */
+    fermerBrouillonInfo(): void {
+        this.showBrouillonInfo = false;
+        if (this.brouillonTimer) {
+            clearTimeout(this.brouillonTimer);
+            this.brouillonTimer = null;
+        }
+    }
+
+    /**
+     * ✅ Réafficher le bandeau "Mode Brouillon" + auto-masquer après 10s
+     */
+    private afficherBrouillonInfoTemp(): void {
+        this.showBrouillonInfo = true;
+        if (this.brouillonTimer) clearTimeout(this.brouillonTimer);
+        this.brouillonTimer = setTimeout(() => {
+            this.showBrouillonInfo = false;
+        }, 10000);
     }
 
     private generateGroupId(): string {
@@ -734,7 +784,6 @@ export class PlanningComponent implements OnInit {
                 next: (reponse) => {
                     if (reponse.succes) {
                         if (this.estEnAttenteValidation(reponse.activite?.statut)) {
-                            // ✅ FIX : uploader le TDR AVANT d'afficher le modal conflits
                             this.conflitsDetectes = reponse.conflits || [];
                             this.activiteEnAttente = reponse.activite || null;
 
@@ -769,7 +818,6 @@ export class PlanningComponent implements OnInit {
                         }
 
                         if (this.estEnAttenteValidation(reponse.activite?.statut)) {
-                            // ✅ FIX : uploader le TDR AVANT d'afficher le modal conflits
                             this.conflitsDetectes = reponse.conflits || [];
                             this.activiteEnAttente = reponse.activite || null;
 
@@ -857,11 +905,6 @@ export class PlanningComponent implements OnInit {
         });
     }
 
-    /**
-     * ✅ Upload les fichiers SANS changer le statut.
-     * Utilisé quand l'activité part en EN_ATTENTE_VALIDATION :
-     * le TDR doit être uploadé et conservé jusqu'à ce que le validateur valide.
-     */
     private uploaderFichiersSansFinaliser(activiteId: string, onComplete: () => void): void {
         const uploads: Observable<any>[] = [];
 
@@ -905,10 +948,22 @@ export class PlanningComponent implements OnInit {
     }
 
     confirmerSoumissionValidation(): void {
-        this.showSuccess('✅ Activité soumise à validation. Vous serez notifié dès qu\'elle sera traitée.');
-        this.closeConflitModal();
-        this.loadPlanning();
-        this.refreshService.demanderRafraichissement();
+        if (!this.activiteEnAttente?.id) return;
+
+        this.isLoading = true;
+        this.planningService.confirmerSoumission(this.activiteEnAttente.id).subscribe({
+            next: () => {
+                this.showSuccess('✅ Activité soumise à validation. Vous serez notifié dès qu\'elle sera traitée.');
+                this.closeConflitModal();
+                this.loadPlanning();
+                this.refreshService.demanderRafraichissement();
+                this.isLoading = false;
+            },
+            error: (err) => {
+                this.showError(err.error?.message || 'Erreur lors de la confirmation');
+                this.isLoading = false;
+            }
+        });
     }
 
     annulerSoumissionValidation(): void {
@@ -1007,28 +1062,21 @@ export class PlanningComponent implements OnInit {
             this.loadPlanning();
             return;
         }
+
         // ✅ RENVOYE_POUR_CORRECTION : le planificateur doit passer par le formulaire pour re-uploader le TDR
+        if (activite.statut === 'RENVOYE_POUR_CORRECTION' && nouveauStatut === 'PLANIFIEE') {
+            this.editActivite(activite, 'PLANIFIEE');
+            return;
+        }
 
         if (activite.statut === 'PLANIFIEE' && nouveauStatut === 'EN_COURS') {
-            const erreurs: string[] = [];
-
             if (!activite.auProgramme) {
-                if (!activite.ordreMissionFilename) {
-                    erreurs.push('l\'Ordre de Mission');
-                } else if (!activite.ordreMissionConforme) {
-                    erreurs.push('la confirmation "conforme à l\'original" de l\'Ordre de Mission');
-                }
-            }
-
-            if (erreurs.length > 0) {
-                this.showError(
-                    `Impossible de démarrer : veuillez renseigner ${erreurs.join(', ')} via le formulaire de modification.`
-                );
-                if (confirm('Ouvrir le formulaire pour ajouter l\'Ordre de Mission ?')) {
+                if (!activite.ordreMissionFilename || !activite.ordreMissionConforme) {
+                    // ✅ Pas de toast ni de confirm : on ouvre DIRECTEMENT le formulaire
+                    //    en statut EN_COURS pour que l'utilisateur ajoute l'OM.
                     this.editActivite(activite, 'EN_COURS');
+                    return;
                 }
-                this.loadPlanning();
-                return;
             }
         }
 
@@ -1055,12 +1103,17 @@ export class PlanningComponent implements OnInit {
 
             if (erreurs.length > 0) {
                 this.showError(
-                    `Impossible de planifier : veuillez renseigner ${erreurs.join(', ')} via le formulaire de modification.`
+                    `Pour planifier cette activité, il faut renseigner : ${erreurs.join(', ')}. ` +
+                    `Cliquez sur ✏️ "Modifier" pour compléter le formulaire.`
                 );
-                if (confirm('Ouvrir le formulaire pour compléter l\'activité ?')) {
-                    this.editActivite(activite, 'PLANIFIEE');
+
+                if (!this.showForm) {
+                    if (confirm('Ouvrir le formulaire de modification pour compléter l\'activité ?')) {
+                        this.editActivite(activite, 'PLANIFIEE');
+                    } else {
+                        this.loadPlanning();
+                    }
                 }
-                this.loadPlanning();
                 return;
             }
         }
@@ -1251,13 +1304,23 @@ export class PlanningComponent implements OnInit {
     }
 
     showSuccess(message: string): void {
-        this.successMessage = message;
-        setTimeout(() => this.successMessage = '', 4000);
+        const id = ++this.toastIdCounter;
+        this.toasts.push({ id, type: 'success', message });
+        setTimeout(() => {
+            this.toasts = this.toasts.filter(t => t.id !== id);
+        }, 10000); // 10 secondes
     }
 
     showError(message: string): void {
-        this.errorMessage = message;
-        setTimeout(() => this.errorMessage = '', 5000);
+        const id = ++this.toastIdCounter;
+        this.toasts.push({ id, type: 'error', message });
+        setTimeout(() => {
+            this.toasts = this.toasts.filter(t => t.id !== id);
+        }, 20000); // 20 secondes
+    }
+
+    removeToast(id: number): void {
+        this.toasts = this.toasts.filter(t => t.id !== id);
     }
 
     getActionsForActivite(activite: Activite): ActionButton[] {

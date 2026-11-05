@@ -253,4 +253,7 @@ export class PlanningService {
         return this.http.post<Activite>(
             `${this.apiUrl}/validation/${activiteId}/valider`, decision);
     }
+    confirmerSoumission(id: string): Observable<void> {
+        return this.http.post<void>(`${this.apiUrl}/activites/${id}/confirmer-soumission`, {});
+    }
 }
