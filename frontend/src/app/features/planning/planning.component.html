@@ -18,10 +18,18 @@
             <h1>Gestion du Planning des Activités</h1>
             <p class="subtitle">Suivi et planification des missions du personnel</p>
         </div>
-        <button *appHasPermission="'crudPlanning'"
-                class="btn-fab" (click)="openCreateForm()" title="Nouvelle activité">
-            <span class="fab-icon">+</span>
-        </button>
+        <div class="header-actions" style="display: flex; gap: 10px;">
+            <button *appHasPermission="'crudPlanning'"
+                    class="btn-secondary btn-import"
+                    (click)="ouvrirImportModal()"
+                    title="Importer depuis un fichier">
+                <span class="pi pi-upload"></span> Charger
+            </button>
+            <button *appHasPermission="'crudPlanning'"
+                    class="btn-fab" (click)="openCreateForm()" title="Nouvelle activité">
+                <span class="fab-icon">+</span>
+            </button>
+        </div>
     </div>
 
     <!-- Statistiques -->
@@ -196,24 +204,29 @@
                         </ng-template>
                     </td>
                     <td class="col-statut">
-                        <!-- ✅ NOUVEAU : Affichage spécial pour les statuts de validation -->
+                        <!-- ✅ NOUVEAU : Badge d'alerte OM manquant -->
+                        <span class="badge-om-alerte"
+                              *ngIf="alerteOmManquant(activite)"
+                              title="La date de début est atteinte mais l'Ordre de Mission n'est pas rattaché ou n'est pas conforme. Uploadez l'OM pour passer automatiquement en EN_COURS.">
+        ⚠️ OM manquant
+    </span>
+
                         <ng-container *ngIf="activite.statut === 'EN_ATTENTE_VALIDATION'">
-                            <span class="badge badge-attente-validation"
-                                  [title]="'En attente de validation (niveau ' + (activite.niveauValidationActuel || 1) + ')'">
-                                ⏳ Attente validation
-                            </span>
+        <span class="badge badge-attente-validation"
+              [title]="'En attente de validation (niveau ' + (activite.niveauValidationActuel || 1) + ')'">
+            ⏳ Attente validation
+        </span>
                         </ng-container>
 
                         <ng-container *ngIf="activite.statut === 'RENVOYE_POUR_CORRECTION'">
-                            <span class="badge badge-renvoye-correction"
-                                  [title]="'Renvoyé pour correction par le niveau ' + (activite.renvoyeParNiveau || '?')">
-                                ↩️ Renvoyé pour correction
-                            </span>
+        <span class="badge badge-renvoye-correction"
+              [title]="'Renvoyé pour correction par le niveau ' + (activite.renvoyeParNiveau || '?')">
+            ↩️ Renvoyé pour correction
+        </span>
                         </ng-container>
 
-                        <!-- ✅ Select normal pour les autres statuts -->
                         <ng-container *ngIf="activite.statut !== 'EN_ATTENTE_VALIDATION'
-                                          && activite.statut !== 'RENVOYE_POUR_CORRECTION'">
+                      && activite.statut !== 'RENVOYE_POUR_CORRECTION'">
                             <select *ngIf="permissionService.peutCrudPlanning(); else statutLecture"
                                     class="statut-select"
                                     [ngModel]="activite.statut"
@@ -227,9 +240,9 @@
                                 <option value="REPORTEE">Reportée</option>
                             </select>
                             <ng-template #statutLecture>
-                                <span class="badge" [ngClass]="getStatutClass(activite.statut)">
-                                    {{ getStatutLabel(activite.statut) }}
-                                </span>
+            <span class="badge" [ngClass]="getStatutClass(activite.statut)">
+                {{ getStatutLabel(activite.statut) }}
+            </span>
                             </ng-template>
                         </ng-container>
                     </td>
@@ -248,9 +261,9 @@
                             <button *ngIf="hasActiveFilters()" class="btn-secondary" (click)="resetFilters()">
                                 Réinitialiser les filtres
                             </button>
-                            <button *ngIf="!hasActiveFilters()" class="btn-primary" (click)="openCreateForm()">
-                                + Créer une activité
-                            </button>
+<!--                            <button *ngIf="!hasActiveFilters()" class="btn-primary" (click)="openCreateForm()">-->
+<!--                                + Créer une activité-->
+<!--                            </button>-->
                         </div>
                     </td>
                 </tr>
@@ -301,7 +314,7 @@
                 <button class="close-btn" (click)="closeForm()">×</button>
             </div>
 
-            <!-- ✅ BANDEAU MODE BROUILLON (DÉPLACÉ ICI) -->
+            <!-- ✅ BANDEAU MODE BROUILLON -->
             <div class="form-section" *ngIf="isBrouillon() && showBrouillonInfo" style="padding: 15px 20px 0 20px;">
                 <div class="alert alert-warning alert-dismissible" style="margin-bottom: 0; position: relative;">
                     <span class="alert-icon">ℹ️</span>
@@ -455,10 +468,25 @@
                                         Source de financement
                                         <span class="required" *ngIf="!isBrouillon()">*</span>
                                     </label>
-                                    <input type="text" [(ngModel)]="nouvelleActivite.sourceFinancement"
-                                           name="sourceFinancement" class="form-control"
-                                           [required]="!isBrouillon()"
-                                           placeholder="Ex: FM, PNLP, État">
+                                    <select [(ngModel)]="nouvelleActivite.sourceFinancement"
+                                            name="sourceFinancement"
+                                            class="form-control"
+                                            [required]="!isBrouillon()">
+                                        <option value="">-- Sélectionner une source --</option>
+                                        <option value="FM(GF)">FM(GF)</option>
+                                        <option value="PMI">PMI</option>
+                                        <option value="UNICEF">UNICEF</option>
+                                        <option value="Malaria Consortium">Malaria Consortium</option>
+                                        <option value="RBM">RBM</option>
+                                        <option value="ALMA">ALMA</option>
+                                        <option value="OMS(WHO)">OMS(WHO)</option>
+                                        <option value="GIZ">GIZ</option>
+                                        <option value="AHADI">AHADI</option>
+                                        <option value="Autres">Autres</option>
+                                    </select>
+                                    <span class="form-hint">
+                                        Choisissez la source de financement de cette activité.
+                                    </span>
                                 </div>
                             </div>
 
@@ -494,18 +522,22 @@
                             <span class="section-icon">🗺️</span> Zones et participants
                             <span class="required-badge">Participants requis</span>
                             <span class="selected-count">
-                            ({{ getTotalSelectedAgents() }} participant(s) au total)
-                        </span>
+                                ({{ getTotalSelectedAgents() }} participant(s) au total)
+                            </span>
                         </h3>
                         <div *ngFor="let group of zoneGroups; let gi = index" class="zone-group">
 
                             <div class="zone-group-header">
-                            <span class="zone-group-title">
-                                📍 Zone {{ gi + 1 }}
-                                <span *ngIf="group.agentIds.length > 0" class="zone-group-count">
-                                    ({{ group.agentIds.length }} participant(s))
+                                <span class="zone-group-title">
+                                    📍 Zone {{ gi + 1 }}
+                                    <span *ngIf="group.agentIds.length > 0" class="zone-group-count">
+                                        ({{ group.agentIds.length }} participant(s))
+                                    </span>
+                                    <!-- ✅ Badge visuel multi-zone -->
+                                    <span class="badge-multi-zone" *ngIf="group.autoriserMultiZone">
+                                        🔀 Multi-zone
+                                    </span>
                                 </span>
-                            </span>
                                 <button type="button"
                                         class="btn-remove-group"
                                         *ngIf="zoneGroups.length > 1"
@@ -513,6 +545,27 @@
                                         title="Supprimer cette zone">
                                     🗑️
                                 </button>
+                            </div>
+
+                            <!-- ✅ NOUVEAU : Toggle multi-zone (visible à partir de la Zone 2) -->
+                            <div class="form-group" *ngIf="gi > 0">
+                                <div class="toggle-multi-zone-card">
+                                    <div class="toggle-multi-zone-text">
+                                        <strong>🔀 Autoriser les agents déjà affectés à d'autres zones</strong>
+                                        <small>
+                                            Activer si cette zone peut contenir des agents déjà sélectionnés
+                                            dans une autre zone (ex: un agent qui intervient à Grand Lomé ET Maritime).
+                                        </small>
+                                    </div>
+                                    <label class="toggle-switch"
+                                           [title]="group.autoriserMultiZone ? 'Désactiver le multi-zone' : 'Activer le multi-zone'">
+                                        <input type="checkbox"
+                                               [ngModel]="group.autoriserMultiZone"
+                                               (ngModelChange)="group.autoriserMultiZone = $event"
+                                               [ngModelOptions]="{standalone: true}">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
                             </div>
 
                             <div class="form-group">
@@ -530,8 +583,8 @@
                                 <label class="form-label">
                                     Districts (plusieurs choix possibles)
                                     <span class="selected-count" *ngIf="group.districts.size > 0">
-                                    ({{ group.districts.size }} sélectionné(s))
-                                </span>
+                                        ({{ group.districts.size }} sélectionné(s))
+                                    </span>
                                 </label>
                                 <div class="districts-grid">
                                     <div *ngFor="let d of getAvailableDistricts(gi)"
@@ -564,15 +617,16 @@
                                        placeholder="🔍 Rechercher un participant...">
                             </div>
 
+                            <!-- ✅ Grille des agents avec blocage conditionnel -->
                             <div class="agents-grid">
                                 <div *ngFor="let agent of getFilteredAgentsForGroup(gi)"
                                      class="agent-checkbox"
                                      [class.selected]="isAgentInGroup(gi, agent.id!)"
-                                     [class.disabled]="isAgentInAnyGroup(agent.id!) && !isAgentInGroup(gi, agent.id!)">
+                                     [class.disabled]="isAgentBloqueDansAutreGroupe(agent.id!, gi)">
                                     <label>
                                         <input type="checkbox"
                                                [checked]="isAgentInGroup(gi, agent.id!)"
-                                               [disabled]="isAgentInAnyGroup(agent.id!) && !isAgentInGroup(gi, agent.id!)"
+                                               [disabled]="isAgentBloqueDansAutreGroupe(agent.id!, gi)"
                                                (change)="toggleAgentInGroup(gi, agent.id!)">
                                         <div class="agent-info">
                                             <span class="agent-name">{{ agent.prenom }} {{ agent.nom }}</span>
@@ -797,77 +851,101 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- MODAL CONFLITS (LECTURE SEULE — les validateurs traitent)   -->
+    <!-- MODAL CONFLITS / EN ATTENTE DE VALIDATION                    -->
     <!-- ============================================================ -->
     <div class="modal-overlay" *ngIf="showConflitModal" (click)="closeConflitModal()">
         <div class="modal-content modal-large" (click)="$event.stopPropagation()">
-            <div class="modal-header modal-header-warning">
+
+            <!-- ✅ En-tête Dynamique -->
+            <div class="modal-header"
+                 [ngClass]="conflitsDetectes.length > 0 ? 'modal-header-warning' : 'modal-header-info'">
                 <div>
-                    <h2>⚠️ Conflits détectés</h2>
+                    <h2 *ngIf="conflitsDetectes.length > 0">⚠️ Conflits détectés</h2>
+                    <h2 *ngIf="conflitsDetectes.length === 0">✅ En attente de validation</h2>
                     <p class="modal-subtitle">
-                        Certains participants sont déjà affectés à d'autres activités sur la même période
+                        {{ conflitsDetectes.length > 0
+                        ? 'Certains participants sont déjà affectés à d\'autres activités.'
+                        : 'L\'activité est prête à être soumise au circuit de validation.' }}
                     </p>
                 </div>
                 <button class="close-btn" (click)="closeConflitModal()">×</button>
             </div>
 
             <div class="modal-body">
-                <!-- ✅ NOUVEAU : Message informatif (plus d'action possible côté planificateur) -->
-                <div class="alert alert-info">
-                    <span class="alert-icon">ℹ️</span>
-                    <div>
-                        <strong>Décision requise</strong>
-                        <p style="margin: 6px 0 0 0;">
-                            Le(s) participant(s) ci-dessous est (sont) déjà affecté(s) à  d'autre(s) activité(s) sur la même période.
-                            Vous pouvez <strong>confirmer</strong> la soumission au validateur  (qui tranchera
-                            pour chaque agent), ou <strong>annuler</strong> pour revenir
-                            en Brouillon.
-                        </p>
-                    </div>
-                </div>
-                <div class="alert alert-warning">
-                    <span class="alert-icon">⚠️</span>
-                    <div>
-                        <strong>{{ conflitsDetectes.length }} conflit(s) détecté(s)</strong>
-                        <p>Voici la liste des conflits qui seront soumis au validateur :</p>
-                    </div>
-                </div>
 
-                <div class="conflits-list">
-                    <div *ngFor="let conflit of conflitsDetectes" class="conflit-item">
-                        <div class="conflit-agent-info">
-                            <div class="agent-avatar">
-                                {{ (conflit.agentPrenom || '?')[0] }}{{ (conflit.agentNom || '?')[0] }}
-                            </div>
-                            <div>
-                                <strong>{{ conflit.agentPrenom }} {{ conflit.agentNom }}</strong>
-                                <span class="agent-poste">{{ conflit.agentPoste || 'Participant' }}</span>
-                            </div>
-                        </div>
-
-                        <div class="conflit-details">
-                            <div *ngIf="conflit.typeConflit === 'AFFECTATION_SIMULTANEE'" class="conflit-type">
-                                <span class="badge badge-warning">Affectation simultanée</span>
-                                <p>Déjà affecté à : <strong>{{ conflit.activiteConflit }}</strong></p>
-                                <p class="conflit-dates">
-                                    📅 Du {{ conflit.dateDebut | date:'dd/MM/yyyy' }}
-                                    au {{ conflit.dateFin | date:'dd/MM/yyyy' }}
-                                </p>
-                            </div>
-
-                            <div *ngIf="conflit.typeConflit === 'INDISPONIBILITE'" class="conflit-type">
-                                <span class="badge badge-danger">Indisponibilité</span>
-                                <p>Motif : {{ conflit.motif || 'Non spécifié' }}</p>
-                                <p class="conflit-dates">
-                                    📅 Du {{ conflit.dateDebut | date:'dd/MM/yyyy' }}
-                                    au {{ conflit.dateFin | date:'dd/MM/yyyy' }}
-                                </p>
-                            </div>
+                <!-- ✅ CAS 1 : S'IL Y A DES CONFLITS -->
+                <ng-container *ngIf="conflitsDetectes.length > 0">
+                    <div class="alert alert-info">
+                        <span class="alert-icon">ℹ️</span>
+                        <div>
+                            <strong>Décision requise</strong>
+                            <p style="margin: 6px 0 0 0;">
+                                Le(s) participant(s) ci-dessous est (sont) déjà affecté(s) à d'autre(s) activité(s) sur la même période.
+                                Vous pouvez <strong>confirmer</strong> la soumission au validateur (qui tranchera
+                                pour chaque agent), ou <strong>annuler</strong> pour revenir en Brouillon.
+                            </p>
                         </div>
                     </div>
-                </div>
+                    <div class="alert alert-warning">
+                        <span class="alert-icon">⚠️</span>
+                        <div>
+                            <strong>{{ conflitsDetectes.length }} conflit(s) détecté(s)</strong>
+                            <p>Voici la liste des conflits qui seront soumis au validateur :</p>
+                        </div>
+                    </div>
+
+                    <div class="conflits-list">
+                        <div *ngFor="let conflit of conflitsDetectes" class="conflit-item">
+                            <div class="conflit-agent-info">
+                                <div class="agent-avatar">
+                                    {{ (conflit.agentPrenom || '?')[0] }}{{ (conflit.agentNom || '?')[0] }}
+                                </div>
+                                <div>
+                                    <strong>{{ conflit.agentPrenom }} {{ conflit.agentNom }}</strong>
+                                    <span class="agent-poste">{{ conflit.agentPoste || 'Participant' }}</span>
+                                </div>
+                            </div>
+
+                            <div class="conflit-details">
+                                <div *ngIf="conflit.typeConflit === 'AFFECTATION_SIMULTANEE'" class="conflit-type">
+                                    <span class="badge badge-warning">Affectation simultanée</span>
+                                    <p>Déjà affecté à : <strong>{{ conflit.activiteConflit }}</strong></p>
+                                    <p class="conflit-dates">
+                                        📅 Du {{ conflit.dateDebut | date:'dd/MM/yyyy' }}
+                                        au {{ conflit.dateFin | date:'dd/MM/yyyy' }}
+                                    </p>
+                                </div>
+
+                                <div *ngIf="conflit.typeConflit === 'INDISPONIBILITE'" class="conflit-type">
+                                    <span class="badge badge-danger">Indisponibilité</span>
+                                    <p>Motif : {{ conflit.motif || 'Non spécifié' }}</p>
+                                    <p class="conflit-dates">
+                                        📅 Du {{ conflit.dateDebut | date:'dd/MM/yyyy' }}
+                                        au {{ conflit.dateFin | date:'dd/MM/yyyy' }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </ng-container>
+
+                <!-- ✅ CAS 2 : S'IL N'Y A PAS DE CONFLIT -->
+                <ng-container *ngIf="conflitsDetectes.length === 0">
+                    <div class="alert alert-info" style="background-color: #E3F2FD; color: #0D47A1; border-left: 4px solid #1976D2;">
+                        <span class="alert-icon">ℹ️</span>
+                        <div>
+                            <strong>Aucun conflit détecté</strong>
+                            <p style="margin: 6px 0 0 0;">
+                                Tous les participants sont disponibles sur cette période.
+                                L'activité peut être soumise au circuit de validation en toute sécurité.
+                            </p>
+                        </div>
+                    </div>
+                </ng-container>
+
             </div>
 
+            <!-- ✅ Pied de page Dynamique -->
             <div class="modal-footer">
                 <button type="button" class="btn-secondary"
                         [disabled]="isLoading"
@@ -884,7 +962,7 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- MODAL REMPLACEMENT (côté planificateur, sans forçage)       -->
+    <!-- MODAL REMPLACEMENT                                           -->
     <!-- ============================================================ -->
     <div class="modal-overlay" *ngIf="showRemplacementModal" (click)="closeRemplacementModal()">
         <div class="modal-content modal-large" (click)="$event.stopPropagation()">
@@ -1068,12 +1146,11 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- ✅ MODAL DE TRAITEMENT DES CONFLITS (VALIDATEUR) - REDESIGNÉ -->
+    <!-- MODAL DE TRAITEMENT DES CONFLITS (VALIDATEUR)                -->
     <!-- ============================================================ -->
     <div class="modal-overlay" *ngIf="showValidationModal" (click)="fermerValidationModal()">
         <div class="modal-content modal-large modal-validation" (click)="$event.stopPropagation()">
 
-            <!-- ==================== HEADER ==================== -->
             <div class="modal-header modal-header-validation">
                 <div class="modal-header-left">
                     <div class="modal-icon-circle">
@@ -1092,10 +1169,16 @@
                 <button class="close-btn" (click)="fermerValidationModal()" title="Fermer">×</button>
             </div>
 
-            <!-- ==================== BODY ==================== -->
             <div class="modal-body modal-body-validation">
+                <!-- ✅ AJOUT : HISTORIQUE DES MOTIFS -->
+                <div *ngIf="activiteEnValidation?.commentaires" class="alert alert-info" style="background-color: #f8f9fa; border-left: 4px solid #6c757d; color: #333; margin-bottom: 20px;">
+                    <span class="alert-icon">📝</span>
+                    <div style="width: 100%;">
+                        <strong>Historique des décisions des validateurs :</strong>
+                        <pre style="white-space: pre-wrap; margin: 6px 0 0 0; font-family: inherit; font-size: 14px; color: #000;">{{ activiteEnValidation?.commentaires }}</pre>
+                    </div>
+                </div>
 
-                <!-- Info activité (cartes) -->
                 <div class="info-cards">
                     <div class="info-card">
                         <div class="info-card-icon date">
@@ -1144,7 +1227,6 @@
                     </div>
                 </div>
 
-                <!-- Alerte progression -->
                 <div *ngIf="!tousConflitsTraites()" class="progress-alert">
                     <div class="progress-alert-icon">
                         <i class="pi pi-info-circle"></i>
@@ -1168,14 +1250,12 @@
                     </div>
                 </div>
 
-                <!-- Liste des conflits -->
                 <div class="conflits-list">
                     <div *ngFor="let c of conflitsAValider; let i = index"
                          class="conflit-card"
                          [class.conflit-card-traite]="c.action !== 'EN_ATTENTE'"
                          [class.conflit-card-remplacer]="c.action === 'REMPLACER'">
 
-                        <!-- Header de la carte -->
                         <div class="conflit-card-header">
                             <div class="conflit-agent">
                                 <div class="agent-avatar-lg">
@@ -1199,7 +1279,6 @@
                             </span>
                         </div>
 
-                        <!-- Détails du conflit -->
                         <div class="conflit-card-details">
                             <div *ngIf="c.activiteConflit" class="conflit-detail-row">
                                 <i class="pi pi-calendar-times"></i>
@@ -1218,7 +1297,6 @@
                             </div>
                         </div>
 
-                        <!-- Actions -->
                         <div class="conflit-card-actions">
                             <button type="button"
                                     class="action-btn action-btn-retirer"
@@ -1251,7 +1329,6 @@
                             </button>
                         </div>
 
-                        <!-- Remplaçant sélectionné -->
                         <div *ngIf="c.action === 'REMPLACER' && c.agentRemplacantId"
                              class="remplacant-selected">
                             <div class="remplacant-selected-icon">
@@ -1268,7 +1345,6 @@
                             </button>
                         </div>
 
-                        <!-- Sélection du remplaçant -->
                         <div *ngIf="indexRemplacantValidationEnCours === i" class="remplacant-picker">
                             <div *ngIf="isLoadingRemplacantsValidation" class="picker-loading">
                                 <div class="spinner-sm"></div>
@@ -1305,12 +1381,11 @@
                     </div>
                 </div>
 
-                <!-- Motif -->
                 <div class="comment-section">
                     <label class="comment-label">
                         <i class="pi pi-comment"></i>
                         Motif
-                        <span class="comment-required-note">(obligatoire pour renvoi au planificateur)</span>
+                        <span class="comment-required-note">(obligatoire pour validation)</span>
                     </label>
                     <textarea class="comment-textarea"
                               rows="3"
@@ -1320,7 +1395,6 @@
 
             </div>
 
-            <!-- ==================== FOOTER ==================== -->
             <div class="modal-footer modal-footer-validation">
                 <button type="button" class="footer-btn footer-btn-cancel"
                         [disabled]="isLoadingValidation"
@@ -1345,11 +1419,58 @@
                     Renvoyer au niveau supérieur
                 </button>
 
+                <!-- ✅ BOUTON VALIDER (uniquement pour le niveau 3 ou Super Admin) -->
                 <button type="button" class="footer-btn footer-btn-validate"
+                        *ngIf="permissionService.getNiveauValidation() === 3 || permissionService.getNiveauValidation() === -1"
                         [disabled]="isLoadingValidation || !tousConflitsTraites()"
                         (click)="validerConflits()">
                     <i class="pi" [ngClass]="isLoadingValidation ? 'pi-spin pi-spinner' : 'pi-check-circle'"></i>
                     Valider
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- MODAL D'IMPORTATION                                          -->
+    <!-- ============================================================ -->
+    <div class="modal-overlay" *ngIf="showImportModal" (click)="closeImportModal()">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h2>📂 Importer des activités</h2>
+                    <p class="modal-subtitle">Chargez un fichier CSV pour créer des activités en masse.</p>
+                </div>
+                <button class="close-btn" (click)="closeImportModal()">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="alert alert-info" style="margin-bottom: 20px;">
+                    <span class="alert-icon">ℹ️</span>
+                    <div>
+                        <strong>Format attendu (CSV) :</strong>
+                        <p style="margin: 6px 0 0 0;">
+                            <code>Titre;DateDebut;DateFin;Lieu;Financement;Statut</code><br>
+                            <em>Exemple : Supervision;2026-11-10;2026-11-15;Lomé;PNLP;PLANIFIEE</em>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Sélectionnez le fichier (.csv)</label>
+                    <input type="file" (change)="onFileSelectedForImport($event)"
+                           class="form-control" accept=".csv, .xlsx">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="icon-btn-close" (click)="closeImportModal()" title="Annuler">
+                    <i class="pi pi-times"></i>
+                </button>
+                <button type="button" class="icon-btn-save"
+                        [disabled]="isImporting || !fileToImport"
+                        (click)="lancerImport()" title="Importer">
+                    <i class="pi" [ngClass]="isImporting ? 'pi-spin pi-spinner' : 'pi-upload'"></i>
                 </button>
             </div>
         </div>

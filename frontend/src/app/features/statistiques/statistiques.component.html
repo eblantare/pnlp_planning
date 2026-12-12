@@ -146,8 +146,8 @@
             </div>
         </div>
 
-        <!-- ✅ NOUVEAU : GRAPHIQUE D'ÉVOLUTION DES ACTIVITÉS -->
-        <div class="section-card accordion-card">
+        <!-- ✅ GRAPHIQUE D'ÉVOLUTION DES ACTIVITÉS (UNIQUEMENT SUR L'ONGLET ANNÉE) -->
+        <div class="section-card accordion-card" *ngIf="modePeriode === 'ANNEE'">
             <div class="accordion-header" (click)="toggleEvolutionChart()">
                 <div class="accordion-title">
                     <h2>
@@ -167,19 +167,28 @@
 
                     <!-- Camembert / Donut -->
                     <div class="donut-container">
-                        <div class="donut-chart" [style.background]="getConicGradient()">
+                        <div class="donut-chart"
+                             [style.background]="getConicGradient()"
+                             (mousemove)="onDonutMouseMove($event)"
+                             (mouseleave)="onDonutMouseLeave()">
                             <div class="donut-hole">
                                 <span class="donut-total">{{ statistiques.totalActivites }}</span>
                                 <span class="donut-label">Activités</span>
+                            </div>
+
+                            <!-- ✅ Infobulle personnalisée -->
+                            <div class="custom-tooltip" *ngIf="donutTooltip">
+                                <span style="white-space: pre-wrap;">{{ donutTooltip }}</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Légende et barres -->
                     <div class="bars-container">
-                        <div *ngFor="let s of getStatutsList()" class="status-bar-row">
+                        <div *ngFor="let s of getStatutsList()"
+                             class="status-bar-row"
+                             [title]="getTooltipStatut(s)">
                             <div class="status-info">
-                                <span class="status-dot" [style.background]="s.color"></span>
                                 <span class="status-name">{{ s.label }}</span>
                             </div>
                             <div class="status-progress-bg">

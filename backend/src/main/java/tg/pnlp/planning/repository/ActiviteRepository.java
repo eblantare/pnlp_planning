@@ -14,10 +14,10 @@ import java.util.UUID;
 public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
 
     /**
-     * ✅ Récupère les activités du mois.
+     * ✅ Récupère les activités de la période.
      * Inclut :
      * - Les activités dont les dates chevauchent le mois.
-     * - Les activités en BROUILLON (même sans dates).
+     * - Les activités en BROUILLON (même sans dates) -> pour le graphique de répartition.
      * - Les activités en attente de validation ou renvoyées (même hors période).
      */
     @Query("""
@@ -113,4 +113,22 @@ public interface ActiviteRepository extends JpaRepository<Activite, UUID> {
     List<Activite> findAllEnAttenteValidation();
 
     long countByStatut(Activite.StatutActivite statut);
+
+    List<Activite> findAllByStatutAndDateFinBefore(Activite.StatutActivite statut, LocalDate date);
+
+    @Query("SELECT a FROM Activite a " +
+            "WHERE a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.PLANIFIEE " +
+            "AND a.auProgramme = false " +
+            "AND a.dateDebut <= :today " +
+            "AND (a.ordreMissionPath IS NULL OR a.ordreMissionConforme = false)")
+    List<Activite> findPlanifieesSansOmConformeAvantDate(@Param("today") LocalDate today);
+    /**
+     * ✅ NOUVEAU : Activités PLANIFIEE dont la date de début est atteinte (ou dépassée)
+     * ET qui ne sont pas au programme.
+     */
+    @Query("SELECT a FROM Activite a " +
+            "WHERE a.statut = tg.pnlp.planning.entity.Activite$StatutActivite.PLANIFIEE " +
+            "AND a.auProgramme = false " +
+            "AND a.dateDebut <= :today")
+    List<Activite> findPlanifieesQuiDoiventDemarrer(@Param("today") LocalDate today);
 }

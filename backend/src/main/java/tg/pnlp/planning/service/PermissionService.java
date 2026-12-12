@@ -39,6 +39,8 @@ public class PermissionService {
     public static final String RESSOURCE_PROFILS      = "PROFILS";
     public static final String RESSOURCE_UTILISATEURS = "UTILISATEURS";
     public static final String RESSOURCE_VALIDATION   = "VALIDATION";   // ✅ NOUVEAU
+    // ✅ NOUVELLE RESSOURCE
+    public static final String RESSOURCE_AUDIT = "AUDIT";
 
     // ============================================================
     // MENUS PAR PROFIL
@@ -47,11 +49,11 @@ public class PermissionService {
             Map.entry(SUPER_ADMIN, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
                     RESSOURCE_AGENTS, RESSOURCE_PROFILS, RESSOURCE_UTILISATEURS,
-                    RESSOURCE_VALIDATION
+                    RESSOURCE_VALIDATION, RESSOURCE_AUDIT     // ✅ AJOUT
             )),
             Map.entry(ADMIN, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
-                    RESSOURCE_AGENTS, RESSOURCE_VALIDATION
+                    RESSOURCE_AGENTS, RESSOURCE_VALIDATION, RESSOURCE_AUDIT     // ✅ AJOUT
             )),
             Map.entry(CHEF_SERVICE, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
@@ -63,15 +65,15 @@ public class PermissionService {
             // ✅ NOUVEAU : les validateurs accèdent à VALIDATION
             Map.entry(VALIDATEUR_NIVEAU_1, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
-                    RESSOURCE_VALIDATION
+                    RESSOURCE_VALIDATION, RESSOURCE_AUDIT     // ✅ AJOUT
             )),
             Map.entry(VALIDATEUR_NIVEAU_2, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
-                    RESSOURCE_VALIDATION
+                    RESSOURCE_VALIDATION, RESSOURCE_AUDIT     // ✅ AJOUT
             )),
             Map.entry(VALIDATEUR_NIVEAU_3, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING, RESSOURCE_STATISTIQUES,
-                    RESSOURCE_VALIDATION
+                    RESSOURCE_VALIDATION, RESSOURCE_AUDIT     // ✅ AJOUT
             )),
             Map.entry(CONSULTANT, Set.of(
                     RESSOURCE_DASHBOARD, RESSOURCE_PLANNING

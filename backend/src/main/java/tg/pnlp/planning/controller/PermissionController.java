@@ -30,6 +30,22 @@ public class PermissionController {
     private final PermissionService permissionService;
     private final ValidationService validationService;
 
+    /**
+     * ✅ Liste centralisée des ressources à exposer au frontend.
+     * Toute nouvelle ressource ajoutée dans PermissionService doit être
+     * ajoutée ici pour être exposée.
+     */
+    private static final Set<String> TOUTES_RESSOURCES = Set.of(
+            PermissionService.RESSOURCE_DASHBOARD,
+            PermissionService.RESSOURCE_PLANNING,
+            PermissionService.RESSOURCE_STATISTIQUES,
+            PermissionService.RESSOURCE_AGENTS,
+            PermissionService.RESSOURCE_PROFILS,
+            PermissionService.RESSOURCE_UTILISATEURS,
+            PermissionService.RESSOURCE_VALIDATION,
+            PermissionService.RESSOURCE_AUDIT          // ✅ AJOUT : AUDIT
+    );
+
     @GetMapping("/moi")
     @Operation(summary = "Permissions de l'utilisateur connecté")
     public ResponseEntity<Map<String, Object>> getMesPermissions(Authentication authentication) {
@@ -55,17 +71,11 @@ public class PermissionController {
                 .map(a -> a.getAuthority().replace("ROLE_", "").trim().toUpperCase())
                 .collect(java.util.stream.Collectors.toSet());
 
-        // Union des menus accessibles (si l'utilisateur a plusieurs profils)
+        // ✅ Union des menus accessibles (si l'utilisateur a plusieurs profils)
+        //    Utilise TOUTES_RESSOURCES pour éviter d'oublier une ressource
         Set<String> menus = new HashSet<>();
         for (String profil : profils) {
-            for (String menu : Set.of(
-                    PermissionService.RESSOURCE_DASHBOARD,
-                    PermissionService.RESSOURCE_PLANNING,
-                    PermissionService.RESSOURCE_STATISTIQUES,
-                    PermissionService.RESSOURCE_AGENTS,
-                    PermissionService.RESSOURCE_PROFILS,
-                    PermissionService.RESSOURCE_UTILISATEURS,
-                    PermissionService.RESSOURCE_VALIDATION)) {
+            for (String menu : TOUTES_RESSOURCES) {
                 if (permissionService.peutAccederAuMenu(profil, menu)) {
                     menus.add(menu);
                 }

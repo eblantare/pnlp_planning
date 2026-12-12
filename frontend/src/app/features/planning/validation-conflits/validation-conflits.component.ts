@@ -24,10 +24,11 @@ interface ConflitEditable {
     dateFin?: string;
     motif?: string;
 
-    // État d'édition
     action: 'EN_ATTENTE' | 'RETIRER' | 'REMPLACER' | 'FORCER';
     agentRemplacantId?: string;
-    agentRemplacantNom?: string;   // ✅ AJOUT
+    agentRemplacantNom?: string;
+
+    motifResolution: string;
 }
 
 @Component({
@@ -45,19 +46,16 @@ export class ValidationConflitsComponent implements OnInit {
     errorMessage = '';
     successMessage = '';
 
-    // Modal de traitement
     showModal = false;
     activiteSelectionnee: Activite | null = null;
     conflitsEditable: ConflitEditable[] = [];
     commentaire = '';
     decisionEnCours: 'VALIDER' | 'RENVOYER_NIVEAU_SUPERIEUR' | 'RENVOYER_PLANIFICATEUR' | null = null;
 
-    // Remplaçants
     remplacantsDisponibles: Agent[] = [];
     isLoadingRemplacants = false;
     indexRemplacantEnCours: number | null = null;
 
-    // Niveau du validateur connecté
     niveauValidation: number | null = null;
 
     constructor(
@@ -71,10 +69,6 @@ export class ValidationConflitsComponent implements OnInit {
         this.niveauValidation = this.permissionService.getNiveauValidation();
         this.loadActivitesAValider();
     }
-
-    // ============================================================
-    // CHARGEMENT
-    // ============================================================
 
     loadActivitesAValider(): void {
         this.isLoading = true;
@@ -90,10 +84,6 @@ export class ValidationConflitsComponent implements OnInit {
             }
         });
     }
-
-    // ============================================================
-    // OUVERTURE DU MODAL
-    // ============================================================
 
     ouvrirTraitement(activite: Activite): void {
         this.activiteSelectionnee = activite;
@@ -112,7 +102,9 @@ export class ValidationConflitsComponent implements OnInit {
             dateFin: c.dateFin,
             motif: c.motif,
             action: (c.actionValidation as any) || 'EN_ATTENTE',
-            agentRemplacantId: c.agentRemplacantId
+            agentRemplacantId: c.agentRemplacantId,
+            agentRemplacantNom: c.agentRemplacantNom,
+            motifResolution: c.motifConflit || ''
         }));
 
         this.showModal = true;
@@ -128,17 +120,23 @@ export class ValidationConflitsComponent implements OnInit {
         this.remplacantsDisponibles = [];
     }
 
-    // ============================================================
-    // ACTIONS SUR LES CONFLITS
-    // ============================================================
-
     setAction(index: number, action: 'RETIRER' | 'REMPLACER' | 'FORCER'): void {
         const c = this.conflitsEditable[index];
         if (!c) return;
 
         c.action = action;
+
         if (action !== 'REMPLACER') {
             c.agentRemplacantId = undefined;
+            c.agentRemplacantNom = undefined;
+        }
+
+        if (action === 'REMPLACER') {
+            this.ouvrirSelectionRemplacant(index);
+        }
+
+        if ((action === 'RETIRER' || action === 'FORCER') && this.commentaire) {
+            c.motifResolution = this.commentaire;
         }
     }
 
@@ -155,7 +153,6 @@ export class ValidationConflitsComponent implements OnInit {
 
         this.planningService.trouverRemplacants(debut, fin).subscribe({
             next: (agents) => {
-                // Exclure les agents déjà en conflit / déjà dans l'activité
                 const idsDejaPresents = new Set(this.conflitsEditable.map(x => x.agentId));
                 this.remplacantsDisponibles = agents.filter(a =>
                     a.id && !idsDejaPresents.has(a.id)
@@ -175,7 +172,7 @@ export class ValidationConflitsComponent implements OnInit {
         if (!c || !agent.id) return;
 
         c.agentRemplacantId = agent.id;
-        c.agentRemplacantNom = `${agent.prenom} ${agent.nom}`;   // ✅ AJOUT
+        c.agentRemplacantNom = `${agent.prenom} ${agent.nom}`;
         c.action = 'REMPLACER';
         this.indexRemplacantEnCours = null;
         this.remplacantsDisponibles = [];
@@ -186,49 +183,74 @@ export class ValidationConflitsComponent implements OnInit {
         this.remplacantsDisponibles = [];
     }
 
-    // ============================================================
-    // ÉTAT DU TRAITEMENT
-    // ============================================================
+    motifRequis(action: string): boolean {
+        return action === 'RETIRER' || action === 'FORCER';
+    }
 
-    /** Vrai si tous les conflits ont une action valide. */
     tousConflitsTraites(): boolean {
         if (this.conflitsEditable.length === 0) return true;
-        return this.conflitsEditable.every(c =>
-            c.action !== 'EN_ATTENTE'
-            && (c.action !== 'REMPLACER' || !!c.agentRemplacantId)
-        );
+
+        for (const c of this.conflitsEditable) {
+            if (c.action === 'EN_ATTENTE') return false;
+            if (c.action === 'REMPLACER' && !c.agentRemplacantId) return false;
+            if (this.motifRequis(c.action)) {
+                const motifEffectif = c.motifResolution || this.commentaire;
+                if (!motifEffectif || motifEffectif.trim() === '') {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
-    /** Nombre de conflits restants à traiter. */
     getNbConflitsRestants(): number {
-        return this.conflitsEditable.filter(c =>
-            c.action === 'EN_ATTENTE'
-            || (c.action === 'REMPLACER' && !c.agentRemplacantId)
-        ).length;
+        let count = 0;
+        for (const c of this.conflitsEditable) {
+            if (c.action === 'EN_ATTENTE') {
+                count++;
+            } else if (c.action === 'REMPLACER' && !c.agentRemplacantId) {
+                count++;
+            } else if (this.motifRequis(c.action)) {
+                const motifEffectif = c.motifResolution || this.commentaire;
+                if (!motifEffectif || motifEffectif.trim() === '') {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
-    // ============================================================
-    // TRAITEMENT / VALIDATION
-    // ============================================================
+    private buildActions(): ValidationConflit[] {
+        return this.conflitsEditable.map(c => {
+            const action: ValidationConflit = {
+                affectationId: c.affectationId,
+                action: c.action as any,
+                agentRemplacantId: c.agentRemplacantId
+            };
+
+            const motifFinal = c.motifResolution || this.commentaire;
+            if (motifFinal && motifFinal.trim() !== '') {
+                action.motif = motifFinal.trim();
+            }
+
+            return action;
+        });
+    }
 
     enregistrerConflits(): void {
         if (!this.activiteSelectionnee?.id) return;
+
         if (!this.tousConflitsTraites()) {
-            this.showError('Tous les conflits doivent être traités avant d\'enregistrer');
+            this.showError('Tous les conflits doivent être traités (avec motif pour RETIRER/FORCER)');
             return;
         }
 
-        const actions: ValidationConflit[] = this.conflitsEditable.map(c => ({
-            affectationId: c.affectationId,
-            action: c.action as any,
-            agentRemplacantId: c.agentRemplacantId
-        }));
-
         this.isLoading = true;
-        this.planningService.traiterConflits(this.activiteSelectionnee.id, actions).subscribe({
+        this.planningService.traiterConflits(this.activiteSelectionnee.id, this.buildActions()).subscribe({
             next: (updated) => {
                 this.showSuccess('Conflits enregistrés');
                 this.activiteSelectionnee = updated;
+
                 this.conflitsEditable = (updated.conflits || []).map(c => ({
                     affectationId: c.affectationId!,
                     agentId: c.agentId,
@@ -241,8 +263,11 @@ export class ValidationConflitsComponent implements OnInit {
                     dateFin: c.dateFin,
                     motif: c.motif,
                     action: (c.actionValidation as any) || 'EN_ATTENTE',
-                    agentRemplacantId: c.agentRemplacantId
+                    agentRemplacantId: c.agentRemplacantId,
+                    agentRemplacantNom: c.agentRemplacantNom,
+                    motifResolution: c.motifConflit || ''
                 }));
+
                 this.isLoading = false;
                 this.loadActivitesAValider();
             },
@@ -255,26 +280,38 @@ export class ValidationConflitsComponent implements OnInit {
 
     valider(): void {
         if (!this.activiteSelectionnee?.id) return;
-        if (!this.tousConflitsTraites()) {
-            this.showError('Veuillez traiter tous les conflits avant de valider');
+
+        if (!this.peutAfficherBoutonValider()) {
+            this.showError('Seul le validateur de niveau 3 peut valider définitivement cette activité.');
             return;
         }
 
-        const actions: ValidationConflit[] = this.conflitsEditable.map(c => ({
-            affectationId: c.affectationId,
-            action: c.action as any,
-            agentRemplacantId: c.agentRemplacantId
-        }));
+        if (!this.commentaire || this.commentaire.trim() === '') {
+            this.showError('Veuillez saisir un motif général de validation (dans le champ en bas).');
+            return;
+        }
+
+        this.conflitsEditable.forEach(c => {
+            if (c.action === 'RETIRER' || c.action === 'FORCER') {
+                c.motifResolution = this.commentaire;
+            }
+        });
+
+        if (!this.tousConflitsTraites()) {
+            this.showError('Veuillez traiter tous les conflits avant de valider (motif obligatoire pour RETIRER/FORCER)');
+            return;
+        }
 
         const decision: DecisionValidation = {
-            actions,
-            decision: 'VALIDER'
+            actions: this.buildActions(),
+            decision: 'VALIDER',
+            commentaire: this.commentaire
         };
 
         this.isLoading = true;
         this.planningService.valider(this.activiteSelectionnee.id, decision).subscribe({
             next: () => {
-                this.showSuccess('Activité validée avec succès');
+                this.showSuccess('Activité validée et publiée (visible par tous)');
                 this.fermerModal();
                 this.loadActivitesAValider();
                 this.refreshService.demanderRafraichissement();
@@ -289,20 +326,21 @@ export class ValidationConflitsComponent implements OnInit {
 
     renvoyerNiveauSuperieur(): void {
         if (!this.activiteSelectionnee?.id) return;
+
         if (!this.tousConflitsTraites()) {
             this.showError('Veuillez traiter tous les conflits avant de renvoyer');
             return;
         }
+
+        if (!this.commentaire || this.commentaire.trim().length === 0) {
+            this.showError('Un motif est obligatoire pour renvoyer au niveau supérieur');
+            return;
+        }
+
         if (!confirm('Renvoyer cette activité au niveau supérieur ?')) return;
 
-        const actions: ValidationConflit[] = this.conflitsEditable.map(c => ({
-            affectationId: c.affectationId,
-            action: c.action as any,
-            agentRemplacantId: c.agentRemplacantId
-        }));
-
         const decision: DecisionValidation = {
-            actions,
+            actions: this.buildActions(),
             decision: 'RENVOYER_NIVEAU_SUPERIEUR',
             commentaire: this.commentaire
         };
@@ -325,20 +363,16 @@ export class ValidationConflitsComponent implements OnInit {
 
     renvoyerPlanificateur(): void {
         if (!this.activiteSelectionnee?.id) return;
+
         if (!this.commentaire || this.commentaire.trim().length === 0) {
             this.showError('Un commentaire est obligatoire pour renvoyer au planificateur');
             return;
         }
+
         if (!confirm('Renvoyer cette activité au planificateur pour correction ?')) return;
 
-        const actions: ValidationConflit[] = this.conflitsEditable.map(c => ({
-            affectationId: c.affectationId,
-            action: c.action as any,
-            agentRemplacantId: c.agentRemplacantId
-        }));
-
         const decision: DecisionValidation = {
-            actions,
+            actions: this.buildActions(),
             decision: 'RENVOYER_PLANIFICATEUR',
             commentaire: this.commentaire
         };
@@ -358,10 +392,6 @@ export class ValidationConflitsComponent implements OnInit {
             }
         });
     }
-
-    // ============================================================
-    // HELPERS
-    // ============================================================
 
     getNiveauLabel(): string {
         const n = this.niveauValidation;
@@ -392,5 +422,23 @@ export class ValidationConflitsComponent implements OnInit {
     showError(message: string): void {
         this.errorMessage = message;
         setTimeout(() => this.errorMessage = '', 5000);
+    }
+
+    // ✅ NOUVEAU : Condition stricte pour l'affichage du bouton
+    peutAfficherBoutonValider(): boolean {
+        return this.niveauValidation === 3 || this.niveauValidation === -1;
+    }
+
+    getBoutonValiderLabel(): string {
+        const n = this.niveauValidation;
+        if (n === -1) return 'Valider';
+        if (n === 3) return 'Valider l\'activité';
+        return 'Valider';
+    }
+
+    peutRenvoyerNiveauSuperieur(): boolean {
+        return this.niveauValidation !== null
+            && this.niveauValidation !== 3
+            && this.niveauValidation !== -1;
     }
 }

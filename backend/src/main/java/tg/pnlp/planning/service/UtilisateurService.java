@@ -21,6 +21,8 @@ import tg.pnlp.planning.util.PasswordValidator;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import tg.pnlp.planning.audit.Auditable;
+import tg.pnlp.planning.entity.AuditLog;
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -45,6 +47,12 @@ public class UtilisateurService {
         return convertToDTO(user);
     }
 
+    @Auditable(
+            action = AuditLog.Action.CREATION,
+            entite = AuditLog.Entite.UTILISATEUR,
+            libelle = "Création utilisateur",
+            libelleSpel = "#result.username"
+    )
     @Transactional
     public UtilisateurDTO createUtilisateur(CreateUtilisateurRequest request) {
         // ✅ Valider le mot de passe
@@ -87,6 +95,13 @@ public class UtilisateurService {
         return convertToDTO(user);
     }
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.UTILISATEUR,
+            libelle = "Modification utilisateur",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.username"
+    )
     @Transactional
     public UtilisateurDTO updateUtilisateur(UUID id, UpdateUtilisateurRequest request) {
         Utilisateur user = utilisateurRepository.findById(id)
@@ -153,6 +168,12 @@ public class UtilisateurService {
         return new HashSet<>(profils);
     }
 
+    @Auditable(
+            action = AuditLog.Action.SUPPRESSION,
+            entite = AuditLog.Entite.UTILISATEUR,
+            libelle = "Suppression utilisateur",
+            idSpel = "#id.toString()"
+    )
     @Transactional
     public void deleteUtilisateur(UUID id) {
         Utilisateur user = utilisateurRepository.findById(id)
@@ -162,6 +183,13 @@ public class UtilisateurService {
         log.info("Utilisateur supprimé définitivement: {}", user.getUsername());
     }
 
+    @Auditable(
+            action = AuditLog.Action.CHANGEMENT_STATUT,
+            entite = AuditLog.Entite.UTILISATEUR,
+            libelle = "Changement statut utilisateur",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.username + ' → ' + (#result.actif ? 'ACTIF' : 'INACTIF')"
+    )
     @Transactional
     public UtilisateurDTO changerStatut(UUID id, Boolean actif) {
         Utilisateur user = utilisateurRepository.findById(id)

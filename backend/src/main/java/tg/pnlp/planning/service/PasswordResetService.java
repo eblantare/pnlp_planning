@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tg.pnlp.planning.dto.ForgotPasswordRequest;
 import tg.pnlp.planning.dto.ResetPasswordRequest;
+import tg.pnlp.planning.entity.AuditLog;
 import tg.pnlp.planning.entity.PasswordResetToken;
 import tg.pnlp.planning.entity.Utilisateur;
 import tg.pnlp.planning.exception.BusinessException;
@@ -18,6 +19,8 @@ import tg.pnlp.planning.repository.UtilisateurRepository;
 import tg.pnlp.planning.util.PasswordValidator;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -29,42 +32,33 @@ public class PasswordResetService {
     private final PasswordResetTokenRepository tokenRepository;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;   // ✅ AJOUT Lot 3
 
     @Value("${app.password-reset.token-expiration-minutes:30}")
     private int expirationMinutes;
 
     /**
      * Étape 1 : Demande de réinitialisation (envoi de l'email).
-     *
-     * ✅ Le token est enregistré en DB dans la transaction,
-     *    puis l'email est envoyé APRÈS le commit de la transaction.
-     *    → Si l'envoi échoue, le token reste valide en DB.
-     *    → L'utilisateur reçoit quand même 200 OK (pas d'énumération d'emails).
      */
     @Transactional
     public void demanderReinitialisation(ForgotPasswordRequest request) {
 
-        // 1. Chercher l'utilisateur par email
         Utilisateur user = utilisateurRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new BusinessException(
                         "Aucun compte n'est associé à cet email"));
 
-        // 2. Vérifier que le compte est actif
         if (!Boolean.TRUE.equals(user.getActif())) {
             throw new BusinessException(
                     "Votre compte est inactif. Contactez l'administrateur.");
         }
 
-        // 3. Vérifier que l'utilisateur a bien un email
         if (user.getEmail() == null || user.getEmail().isBlank()) {
             throw new BusinessException(
                     "Aucun email n'est associé à ce compte.");
         }
 
-        // 4. Supprimer les anciens tokens de cet utilisateur
         tokenRepository.deleteByUtilisateur(user);
 
-        // 5. Générer un nouveau token
         String token = UUID.randomUUID().toString();
 
         PasswordResetToken resetToken = PasswordResetToken.builder()
@@ -76,7 +70,26 @@ public class PasswordResetService {
 
         tokenRepository.save(resetToken);
 
-        // 6. ✅ Envoyer l'email APRÈS le commit de la transaction
+        // ✅ NOUVEAU : log de la demande
+        try {
+            Map<String, Object> details = new HashMap<>();
+            details.put("email", user.getEmail());
+            details.put("demandePar", "UTILISATEUR");
+
+            auditService.logAvecUtilisateur(
+                    AuditLog.Action.RESET_PASSWORD,
+                    AuditLog.Entite.AUTHENTIFICATION,
+                    user.getId(),
+                    user.getUsername(),
+                    user.getAgent() != null ? user.getAgent().getNomComplet() : user.getUsername(),
+                    user.getId().toString(),
+                    "Demande de réinitialisation mot de passe",
+                    details
+            );
+        } catch (Exception e) {
+            log.error("Erreur log audit demande reset: {}", e.getMessage());
+        }
+
         final Utilisateur userRef = user;
         final String tokenRef = token;
         final String emailRef = user.getEmail();
@@ -90,8 +103,6 @@ public class PasswordResetService {
                         } catch (Exception e) {
                             log.error("❌ Échec envoi email de réinitialisation à {} : {}",
                                     emailRef, e.getMessage(), e);
-                            // ⚠️ Pas de rollback ici (transaction déjà commitée).
-                            // Le token reste en DB : l'utilisateur peut re-demander.
                         }
                     }
                 }
@@ -100,42 +111,49 @@ public class PasswordResetService {
         log.info("Demande de réinitialisation enregistrée pour: {}", emailRef);
     }
 
-    /**
-     * Étape 2 : Vérifier qu'un token est valide (utilisé par le frontend).
-     */
     public boolean verifierToken(String token) {
         return tokenRepository.findValidToken(token, LocalDateTime.now()).isPresent();
     }
 
-    /**
-     * Étape 3 : Réinitialiser le mot de passe avec le token.
-     */
     @Transactional
     public void reinitialiserMotDePasse(ResetPasswordRequest request) {
 
-        // 1. Valider le nouveau mot de passe
         PasswordValidator.valider(request.getNouveauMotDePasse());
 
-        // 2. Chercher le token valide
         PasswordResetToken resetToken = tokenRepository
                 .findValidToken(request.getToken(), LocalDateTime.now())
                 .orElseThrow(() -> new BusinessException(
                         "Lien de réinitialisation invalide ou expiré"));
 
-        // 3. Récupérer l'utilisateur
         Utilisateur user = resetToken.getUtilisateur();
 
-        // 4. Mettre à jour le mot de passe
         user.setPassword(passwordEncoder.encode(request.getNouveauMotDePasse()));
         utilisateurRepository.save(user);
 
-        // 5. Marquer le token comme utilisé
         resetToken.setUsed(true);
         tokenRepository.save(resetToken);
 
-        // 6. Nettoyer les tokens expirés
         tokenRepository.deleteExpired(LocalDateTime.now());
 
         log.info("Mot de passe réinitialisé pour: {}", user.getUsername());
+
+        // ✅ NOUVEAU : log du changement effectif
+        try {
+            Map<String, Object> details = new HashMap<>();
+            details.put("methode", "TOKEN_RESET");
+
+            auditService.logAvecUtilisateur(
+                    AuditLog.Action.CHANGEMENT_MOT_DE_PASSE,
+                    AuditLog.Entite.AUTHENTIFICATION,
+                    user.getId(),
+                    user.getUsername(),
+                    user.getAgent() != null ? user.getAgent().getNomComplet() : user.getUsername(),
+                    user.getId().toString(),
+                    "Mot de passe réinitialisé via token",
+                    details
+            );
+        } catch (Exception e) {
+            log.error("Erreur log audit changement mdp: {}", e.getMessage());
+        }
     }
 }

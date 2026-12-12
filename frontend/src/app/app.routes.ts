@@ -77,25 +77,25 @@ export const routes: Routes = [
         loadComponent: () => import('./features/profils/profils.component')
             .then(m => m.ProfilsComponent)
     },
-    // ✅ NOUVEAU : ARCHIVES
+    // ✅ NOUVEAU : ARCHIVES (Accessibles à ceux qui ont accès au Planning)
     {
         path: 'archives/tdr',
         canActivate: [authGuard, permissionGuard],
-        data: { menu: 'ARCHIVES' },
+        data: { menu: 'PLANNING' }, // ✅ Modifié
         loadComponent: () => import('./features/archives/archives-tdr/archives-tdr.component')
             .then(m => m.ArchivesTdrComponent)
     },
     {
         path: 'archives/ordres-mission',
         canActivate: [authGuard, permissionGuard],
-        data: { menu: 'ARCHIVES' },
+        data: { menu: 'PLANNING' }, // ✅ Modifié
         loadComponent: () => import('./features/archives/archives-om/archives-om.component')
             .then(m => m.ArchivesOmComponent)
     },
     {
         path: 'archives/lettres-invitation',
         canActivate: [authGuard, permissionGuard],
-        data: { menu: 'ARCHIVES' },
+        data: { menu: 'PLANNING' }, // ✅ Modifié
         loadComponent: () => import('./features/archives/archives-lettre/archives-lettre.component')
             .then(m => m.ArchivesLettreComponent)
     },
@@ -109,10 +109,26 @@ export const routes: Routes = [
         loadComponent: () => import('./features/acces-refuse/acces-refuse.component')
             .then(m => m.AccesRefuseComponent)
     },
+    {
+        path: 'archives/pta',
+        canActivate: [authGuard, permissionGuard],
+        data: { menu: 'PLANNING' },
+        loadComponent: () => import('./features/archives/archives-pta/archives-pta.component')
+            .then(m => m.ArchivesPtaComponent)
+    },
+    // ✅ NOUVEAU : Journal d'audit
+    {
+        path: 'audit-logs',
+        canActivate: [authGuard, permissionGuard],
+        data: { menu: 'AUDIT' },
+        loadComponent: () => import('./features/audit-logs/audit-logs.component')
+            .then(m => m.AuditLogsComponent)
+    },
 
     // ============================================================
     // REDIRECTIONS
     // ============================================================
     { path: '', redirectTo: 'login', pathMatch: 'full' },
-    { path: '**', redirectTo: 'login' }
+    { path: '**', redirectTo: 'login' },
+
 ];

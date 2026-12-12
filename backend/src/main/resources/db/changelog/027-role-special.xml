@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!--
+    ============================================================
+    ✅ NOUVEAU : rôle spécial sur les agents
+    ============================================================
+    Objectif :
+      - Permettre d'identifier les chefs d'unités/services et le
+        coordonnateur, afin qu'ils reçoivent automatiquement tous
+        les TDR envoyés aux activités.
+      - Les rôles sont EXCLUSIFS :
+        AUCUN | CHEF_UNITE | COORDONNATEUR
+    ============================================================
+    -->
+
+    <changeSet id="027-add-role-special-to-agents" author="pnlp">
+
+        <!-- 1. Ajout de la colonne role_special -->
+        <addColumn tableName="agents">
+            <column name="role_special" type="VARCHAR(20)" defaultValue="AUCUN">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+
+        <!-- 2. Index pour accélérer la requête des destinataires automatiques -->
+        <createIndex tableName="agents" indexName="idx_agents_role_special">
+            <column name="role_special"/>
+        </createIndex>
+
+        <!-- 3. Contrainte CHECK pour garantir les valeurs autorisées -->
+        <sql>
+            ALTER TABLE agents
+                ADD CONSTRAINT chk_agents_role_special
+                    CHECK (role_special IN ('AUCUN', 'CHEF_UNITE', 'COORDONNATEUR'));
+        </sql>
+
+        <!-- 4. Commentaires SQL (documentation en base) -->
+        <sql>
+            COMMENT ON COLUMN agents.role_special
+            IS 'Rôle spécial de l''agent : AUCUN | CHEF_UNITE | COORDONNATEUR. Les chefs d''unités et le coordonnateur reçoivent automatiquement tous les TDR.';
+        </sql>
+
+        <!-- 5. Rollback explicite (au cas où) -->
+        <rollback>
+            <sql>
+                ALTER TABLE agents DROP CONSTRAINT IF EXISTS chk_agents_role_special;
+            </sql>
+            <dropIndex tableName="agents" indexName="idx_agents_role_special"/>
+            <dropColumn tableName="agents" columnName="role_special"/>
+        </rollback>
+
+    </changeSet>
+
+</databaseChangeLog>

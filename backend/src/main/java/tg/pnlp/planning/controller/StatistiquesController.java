@@ -29,16 +29,15 @@ public class StatistiquesController {
         return ResponseEntity.ok(statistiquesService.getStatistiquesMensuelles(annee, mois));
     }
 
-    // ✅ NOUVEAU : période personnalisée
     @GetMapping("/periode")
     @Operation(summary = "Statistiques sur une période personnalisée")
     public ResponseEntity<StatistiquesGlobalesDTO> getStatistiquesPeriode(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate debut,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
-        return ResponseEntity.ok(statistiquesService.getStatistiquesPeriode(debut, fin));
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin,
+            @RequestParam(defaultValue = "false") boolean inclureBrouillons) {
+        return ResponseEntity.ok(statistiquesService.getStatistiquesPeriode(debut, fin, inclureBrouillons));
     }
 
-    // ✅ NOUVEAU : historique d'un agent
     @GetMapping("/agent/{agentId}/historique")
     @Operation(summary = "Historique des activités d'un agent sur une période")
     public ResponseEntity<StatistiquesAgentDTO> getHistoriqueAgent(

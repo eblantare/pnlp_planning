@@ -1,0 +1,151 @@
+<div class="page-container">
+    <div class="page-header">
+        <h1><i class="pi pi-folder"></i> Archives — PTA</h1>
+        <p class="subtitle">Documents du Plan de Travail Annuel (PDF, Excel, CSV, PPT)</p>
+    </div>
+
+    <!-- FILTRES -->
+    <div class="filters-card">
+        <div class="search-box">
+            <i class="pi pi-search"></i>
+            <input type="text" [(ngModel)]="searchTerm" (input)="applyFilter()"
+                   placeholder="Rechercher un titre ou un fichier...">
+        </div>
+
+        <div class="date-filter">
+            <label>Du</label>
+            <input type="date" [(ngModel)]="dateDebut" (ngModelChange)="onDateFilterChange()">
+            <label>au</label>
+            <input type="date" [(ngModel)]="dateFin" (ngModelChange)="onDateFilterChange()">
+            <button *ngIf="dateDebut || dateFin" class="btn-reset-small" (click)="resetDateFilter()" title="Effacer">
+                ↺
+            </button>
+        </div>
+
+        <div class="page-size-selector">
+            <label>Afficher</label>
+            <select [(ngModel)]="itemsPerPage" (change)="onItemsPerPageChange()">
+                <option *ngFor="let opt of pageSizeOptions" [ngValue]="opt">{{ opt }}</option>
+            </select>
+        </div>
+
+        <button class="btn-import-pta" (click)="ouvrirImportModal()">
+            <i class="pi pi-upload"></i> Importer un document
+        </button>
+    </div>
+
+    <!-- TABLEAU -->
+    <div class="section-card">
+        <div *ngIf="isLoading" class="loading-container">
+            <div class="spinner"></div>
+            <p>Chargement...</p>
+        </div>
+
+        <div class="table-responsive" *ngIf="!isLoading">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th class="col-num">N°</th>
+                    <th>Titre / Libellé</th>
+                    <th>Nom du fichier</th>
+                    <th class="col-center">Type</th>
+                    <th class="col-center">Taille</th>
+                    <th>Date du document</th>
+                    <th>Date d'ajout</th>
+                    <th class="col-center">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr *ngFor="let doc of paginatedDocuments">
+                    <td class="col-num"><strong>{{ doc.numeroOrdre }}</strong></td>
+                    <td><strong>{{ doc.titre }}</strong></td>
+                    <td>{{ doc.nomFichier }}</td>
+                    <td class="col-center">
+                        <span class="badge-type">{{ getIcone(doc.typeFichier) }} {{ doc.typeFichier }}</span>
+                    </td>
+                    <td class="col-center">{{ formatTaille(doc.tailleOctets) }}</td>
+                    <td>{{ doc.dateDocument | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ doc.dateAjout | date:'dd/MM/yyyy HH:mm' }}</td>
+                    <td class="col-center">
+                        <button class="btn-download" (click)="telecharger(doc)" title="Télécharger">
+                            <i class="pi pi-download"></i>
+                        </button>
+                        <button class="btn-delete" (click)="supprimer(doc)" title="Supprimer">
+                            <i class="pi pi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr *ngIf="filteredDocuments.length === 0">
+                    <td colspan="8" class="empty-row">
+                        <div class="empty-state">
+                            <i class="pi pi-inbox empty-icon"></i>
+                            <p>Aucun document PTA archivé.</p>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- PAGINATION -->
+        <div class="pagination-container" *ngIf="filteredDocuments.length > 0">
+            <div class="pagination-info">
+                {{ getStartIndex() }} - {{ getEndIndex() }} sur {{ filteredDocuments.length }}
+            </div>
+            <div class="pagination">
+                <button class="pagination-btn" [disabled]="currentPage === 1"
+                        (click)="onPageChange(currentPage - 1)">◀ Précédent</button>
+                <div class="pagination-numbers">
+                    <button *ngFor="let page of pages" class="pagination-number"
+                            [class.active]="page === currentPage"
+                            (click)="onPageChange(page)">{{ page }}</button>
+                </div>
+                <button class="pagination-btn" [disabled]="currentPage === totalPages"
+                        (click)="onPageChange(currentPage + 1)">Suivant ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL IMPORT -->
+    <div class="modal-overlay" *ngIf="showImportModal" (click)="closeImportModal()">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h2>📄 Importer un document PTA</h2>
+                    <p class="modal-subtitle">Formats acceptés : PDF, Excel, CSV, PPT</p>
+                </div>
+                <button class="close-btn" (click)="closeImportModal()">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Titre / Libellé <span class="required">*</span></label>
+                    <input type="text" [(ngModel)]="titreDocument" class="form-control"
+                           placeholder="Ex: PTA 2026 - Programmation trimestrielle">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Date du document</label>
+                    <input type="date" [(ngModel)]="dateDocument" class="form-control">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Fichier <span class="required">*</span></label>
+                    <input type="file" (change)="onFileSelected($event)"
+                           class="form-control" accept=".pdf,.xlsx,.xls,.csv,.pptx,.ppt">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="icon-btn-close" (click)="closeImportModal()" title="Annuler">
+                    <i class="pi pi-times"></i>
+                </button>
+                <button type="button" class="icon-btn-save"
+                        [disabled]="isImporting || !fileToImport || !titreDocument"
+                        (click)="lancerImport()" title="Importer">
+                    <i class="pi" [ngClass]="isImporting ? 'pi-spin pi-spinner' : 'pi-upload'"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

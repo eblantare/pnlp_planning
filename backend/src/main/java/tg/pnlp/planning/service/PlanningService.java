@@ -2,14 +2,18 @@ package tg.pnlp.planning.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import tg.pnlp.planning.audit.Auditable;
 import tg.pnlp.planning.dto.*;
 import tg.pnlp.planning.entity.*;
 import tg.pnlp.planning.exception.BusinessException;
 import tg.pnlp.planning.exception.ResourceNotFoundException;
 import tg.pnlp.planning.repository.*;
+import tg.pnlp.planning.security.ProfilCodeNormalizer;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,22 +33,23 @@ public class PlanningService {
     private final FileStorageService fileStorageService;
     private final EmailService emailService;
     private final NotificationService notificationService;
+    private final AuditService auditService;
+
+    public static final List<String> SOURCES_FINANCEMENT = List.of(
+            "FM(GF)", "PMI", "UNICEF","Malaria Consortium", "RBM", "ALMA", "OMS(WHO)", "GIZ", "AHADI", "Autres"
+    );
 
     private Integer calculerNombreJours(ActiviteDTO dto) {
         if (dto.getDateDebut() == null || dto.getDateFin() == null) {
             return null;
         }
-
         long jours = java.time.temporal.ChronoUnit.DAYS
                 .between(dto.getDateDebut(), dto.getDateFin()) + 1;
-
         boolean isNonResident = "NON_RESIDENT".equalsIgnoreCase(dto.getTypeLieu());
         boolean isAuProgramme = dto.getAuProgramme() != null && dto.getAuProgramme();
-
         if (isNonResident && !isAuProgramme) {
             jours = jours + 1;
         }
-
         return (int) Math.max(0, jours);
     }
 
@@ -52,10 +57,16 @@ public class PlanningService {
     // CRÉATION
     // ============================================================
 
+    @Auditable(
+            action = AuditLog.Action.CREATION,
+            entite = AuditLog.Entite.ACTIVITE,
+            libelle = "Création activité",
+            libelleSpel = "#result.activite != null ? #result.activite.titre : 'Nouvelle activité'",
+            idSpel = "#result.activite != null && #result.activite.id != null ? #result.activite.id.toString() : null"
+    )
     @Transactional
     public ReponseCreationActiviteDTO creerActivite(ActiviteDTO dto) {
         boolean estAuProgramme = dto.getAuProgramme() != null && dto.getAuProgramme();
-
         Activite.StatutActivite statutInitial = Activite.StatutActivite.BROUILLON;
 
         if (dto.getStatut() != null && !dto.getStatut().isBlank()) {
@@ -110,16 +121,12 @@ public class PlanningService {
             conflits = detecterConflits(activite, agentIds, agentIdsForces);
         }
 
-        if (!conflits.isEmpty()) {
-            Activite.StatutActivite statutCible = (dto.getStatut() != null
-                    && dto.getStatut().equalsIgnoreCase("PLANIFIEE"))
-                    ? Activite.StatutActivite.EN_ATTENTE_VALIDATION
-                    : statutInitial;
+        // ✅ CORRECTION : Dès que le planificateur soumet (statut demandé = PLANIFIEE),
+        // on force le passage en EN_ATTENTE_VALIDATION, qu'il y ait des conflits ou non.
+        if (dto.getStatut() != null && dto.getStatut().equalsIgnoreCase("PLANIFIEE")) {
 
-            activite.setStatut(statutCible);
-            if (statutCible == Activite.StatutActivite.EN_ATTENTE_VALIDATION) {
-                activite.setNiveauValidationActuel(1);
-            }
+            activite.setStatut(Activite.StatutActivite.EN_ATTENTE_VALIDATION);
+            activite.setNiveauValidationActuel(1);
             activite = activiteRepository.save(activite);
 
             Set<UUID> agentIdsEnConflit = conflits.stream()
@@ -143,11 +150,15 @@ public class PlanningService {
             }
 
             List<Affectation> affectations = affectationRepository.findByActiviteIdWithAgent(activite.getId());
+            String msg = conflits.isEmpty()
+                    ? "Activité soumise à validation (aucun conflit)."
+                    : "Activité soumise à validation (conflits détectés).";
+
             return ReponseCreationActiviteDTO.builder()
                     .succes(true)
                     .activite(convertToDTOWithAffectations(activite, affectations))
                     .conflits(conflits)
-                    .message("Activité soumise à validation  (conflits détectés).")
+                    .message(msg)
                     .build();
         }
 
@@ -172,14 +183,11 @@ public class PlanningService {
 
     private void verifierAgentsPasEnMission(List<UUID> agentIds, LocalDate debut, LocalDate fin) {
         if (agentIds == null || agentIds.isEmpty() || debut == null || fin == null) return;
-
         List<String> agentsEnMission = new ArrayList<>();
-
         for (UUID agentId : agentIds) {
             List<Affectation> affectations = affectationRepository
                     .findByAgentIdAndActiviteDateDebutLessThanEqualAndActiviteDateFinGreaterThanEqual(
                             agentId, fin, debut);
-
             for (Affectation aff : affectations) {
                 Activite autreActivite = aff.getActivite();
                 if (autreActivite != null
@@ -193,7 +201,6 @@ public class PlanningService {
                 }
             }
         }
-
         if (!agentsEnMission.isEmpty()) {
             throw new BusinessException(
                     "Impossible d'affecter ces agents à une activité au programme : ils sont déjà en mission. " +
@@ -207,32 +214,30 @@ public class PlanningService {
 
     private void validerActivite(ActiviteDTO dto, Activite.StatutActivite statut) {
         boolean estAuProgramme = dto.getAuProgramme() != null && dto.getAuProgramme();
-
         if (dto.getTitre() == null || dto.getTitre().isBlank()) {
             throw new BusinessException("Le titre est obligatoire");
         }
-
         if (statut == Activite.StatutActivite.BROUILLON) {
             return;
         }
-
         if (dto.getDateDebut() == null) {
             throw new BusinessException("La date de début est obligatoire");
         }
         if (dto.getDateFin() == null) {
             throw new BusinessException("La date de fin est obligatoire");
         }
-
         if (dto.getAgentIds() == null || dto.getAgentIds().isEmpty()) {
             throw new BusinessException("Au moins un participant est obligatoire");
         }
-
         if (estAuProgramme) {
             return;
         }
-
         if (dto.getSourceFinancement() == null || dto.getSourceFinancement().isBlank()) {
             throw new BusinessException("La source de financement est obligatoire pour une activité planifiée");
+        }
+        if (!SOURCES_FINANCEMENT.contains(dto.getSourceFinancement())) {
+            throw new BusinessException(
+                    "Source de financement invalide. Valeurs autorisées : " + String.join(", ", SOURCES_FINANCEMENT));
         }
         if (dto.getLieu() == null || dto.getLieu().isBlank()) {
             throw new BusinessException("Le lieu est obligatoire pour une activité planifiée");
@@ -256,7 +261,6 @@ public class PlanningService {
 
         for (UUID agentId : agentIdsUniques) {
             if (agentIdsForces.contains(agentId)) continue;
-
             Agent agent = agentRepository.findById(agentId)
                     .orElseThrow(() -> new ResourceNotFoundException("Agent non trouvé: " + agentId));
 
@@ -281,22 +285,17 @@ public class PlanningService {
                 if (activite.getId() != null && aff.getActivite().getId().equals(activite.getId())) {
                     continue;
                 }
-
                 Activite autreActivite = aff.getActivite();
-
                 if (Boolean.TRUE.equals(autreActivite.getAuProgramme())) {
                     continue;
                 }
-
                 Activite.StatutActivite statutAutre = autreActivite.getStatut();
-
                 if (statutAutre == Activite.StatutActivite.BROUILLON
                         || statutAutre == Activite.StatutActivite.ANNULEE
                         || statutAutre == Activite.StatutActivite.TERMINEE
                         || statutAutre == Activite.StatutActivite.REPORTEE) {
                     continue;
                 }
-
                 conflits.add(ConflitAgentDTO.builder()
                         .agentId(agent.getId()).agentNom(agent.getNom())
                         .agentPrenom(agent.getPrenom()).agentPoste(agent.getPoste())
@@ -315,7 +314,6 @@ public class PlanningService {
                     + "|" + (c.getMotif() != null ? c.getMotif() : "");
             uniques.putIfAbsent(cle, c);
         }
-
         return new ArrayList<>(uniques.values());
     }
 
@@ -323,16 +321,13 @@ public class PlanningService {
                                                     LocalDate debut,
                                                     LocalDate fin) {
         if (agentIds.isEmpty() || debut == null || fin == null) return;
-
         List<Activite> activitesProgrammeEnConflit =
                 activiteRepository.findActivitesProgrammeChevauchantesPourAgents(debut, fin, agentIds);
 
         for (Activite prog : activitesProgrammeEnConflit) {
             affectationRepository.deleteByActiviteIdAndAgentIdIn(prog.getId(), agentIds);
             affectationRepository.flush();
-
             long restants = affectationRepository.countByActiviteId(prog.getId());
-
             if (restants == 0) {
                 prog.setStatut(Activite.StatutActivite.TERMINEE);
                 activiteRepository.save(prog);
@@ -347,7 +342,6 @@ public class PlanningService {
     private void reactiverActiviteProgrammeSiBesoin(Activite activite) {
         if (!Boolean.TRUE.equals(activite.getAuProgramme())) return;
         if (activite.getStatut() != Activite.StatutActivite.TERMINEE) return;
-
         long nbAgents = affectationRepository.countByActiviteId(activite.getId());
         if (nbAgents > 0) {
             activite.setStatut(Activite.StatutActivite.PLANIFIEE);
@@ -378,13 +372,11 @@ public class PlanningService {
         for (UUID agentId : agentIds) {
             Agent agent = agentRepository.findById(agentId)
                     .orElseThrow(() -> new ResourceNotFoundException("Agent non trouvé: " + agentId));
-
             if (!Boolean.TRUE.equals(agent.getActif())) {
                 log.warn("Agent inactif ignoré lors de la création d'affectation: {} {} (id={})",
                         agent.getPrenom(), agent.getNom(), agentId);
                 continue;
             }
-
             String zone = agentZones != null ? agentZones.get(agentId) : null;
             Affectation affectation = Affectation.builder()
                     .agent(agent).activite(activite).zoneAffectation(zone).build();
@@ -396,6 +388,13 @@ public class PlanningService {
     // MISE À JOUR
     // ============================================================
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.ACTIVITE,
+            libelle = "Modification activité",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.activite != null ? #result.activite.titre : null"
+    )
     @Transactional
     public ReponseCreationActiviteDTO updateActivite(UUID id, ActiviteDTO dto) {
         Activite activite = activiteRepository.findById(id)
@@ -413,7 +412,6 @@ public class PlanningService {
             }
         }
 
-        // ✅ NOUVEAU : Si l'activité était RENVOYE_POUR_CORRECTION, on force le passage en EN_ATTENTE_VALIDATION
         if (ancienStatut == Activite.StatutActivite.RENVOYE_POUR_CORRECTION
                 && nouveauStatut != Activite.StatutActivite.BROUILLON) {
             nouveauStatut = Activite.StatutActivite.EN_ATTENTE_VALIDATION;
@@ -433,14 +431,11 @@ public class PlanningService {
         if (dto.getDateDebut() != null && dto.getDateFin() != null) {
             long jours = java.time.temporal.ChronoUnit.DAYS
                     .between(dto.getDateDebut(), dto.getDateFin()) + 1;
-
             String typeLieuStr = dto.getTypeLieu();
             boolean isNonResident = "NON_RESIDENT".equalsIgnoreCase(typeLieuStr);
-
             if (isNonResident && !estAuProgramme) {
                 jours = jours + 1;
             }
-
             activite.setNombreJours((int) Math.max(0, jours));
         } else {
             activite.setNombreJours(null);
@@ -471,16 +466,11 @@ public class PlanningService {
             conflits = detecterConflits(activite, agentIds, agentIdsForces);
         }
 
-        if (!conflits.isEmpty()) {
-            Activite.StatutActivite statutCible = (dto.getStatut() != null
-                    && dto.getStatut().equalsIgnoreCase("PLANIFIEE"))
-                    ? Activite.StatutActivite.EN_ATTENTE_VALIDATION
-                    : nouveauStatut;
+        // ✅ CORRECTION : Dès que le planificateur soumet, on force la validation.
+        if (dto.getStatut() != null && dto.getStatut().equalsIgnoreCase("PLANIFIEE")) {
 
-            activite.setStatut(statutCible);
-            if (statutCible == Activite.StatutActivite.EN_ATTENTE_VALIDATION) {
-                activite.setNiveauValidationActuel(1);
-            }
+            activite.setStatut(Activite.StatutActivite.EN_ATTENTE_VALIDATION);
+            activite.setNiveauValidationActuel(1);
             activite = activiteRepository.save(activite);
 
             affectationRepository.deleteByActiviteId(id);
@@ -494,7 +484,6 @@ public class PlanningService {
                 for (UUID agentId : agentIds) {
                     Agent agent = agentRepository.findById(agentId).orElseThrow();
                     if (!Boolean.TRUE.equals(agent.getActif())) continue;
-
                     String zone = agentZones.get(agentId);
                     Affectation aff = Affectation.builder()
                             .agent(agent).activite(activite).zoneAffectation(zone)
@@ -507,11 +496,15 @@ public class PlanningService {
             }
 
             List<Affectation> affectations = affectationRepository.findByActiviteIdWithAgent(activite.getId());
+            String msg = conflits.isEmpty()
+                    ? "Activité soumise à validation (aucun conflit)."
+                    : "Activité soumise à validation (conflits détectés).";
+
             return ReponseCreationActiviteDTO.builder()
                     .succes(true)
                     .activite(convertToDTOWithAffectations(activite, affectations))
                     .conflits(conflits)
-                    .message("Activité soumise à validation (conflits détectés).")
+                    .message(msg)
                     .build();
         }
 
@@ -586,6 +579,13 @@ public class PlanningService {
     // UPLOAD FICHIERS
     // ============================================================
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.DOCUMENT,
+            libelle = "Upload TDR",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.titre"
+    )
     @Transactional
     public ActiviteDTO uploadTdr(UUID id, MultipartFile file, boolean conforme) {
         Activite activite = getActiviteOrThrow(id);
@@ -625,6 +625,13 @@ public class PlanningService {
                 affectationRepository.findByActiviteIdWithAgent(id));
     }
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.DOCUMENT,
+            libelle = "Upload Ordre de Mission",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.titre"
+    )
     @Transactional
     public ActiviteDTO uploadOrdreMission(UUID id, MultipartFile file, boolean conforme) {
         Activite activite = getActiviteOrThrow(id);
@@ -645,10 +652,24 @@ public class PlanningService {
 
         activite = activiteRepository.save(activite);
 
+        try {
+            autoPassageEnCours(id);
+            activite = getActiviteOrThrow(id);
+        } catch (Exception e) {
+            log.error("Erreur autoPassageEnCours après upload OM: {}", e.getMessage());
+        }
+
         return convertToDTOWithAffectations(activite,
                 affectationRepository.findByActiviteIdWithAgent(id));
     }
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.DOCUMENT,
+            libelle = "Upload Lettre d'invitation",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.titre"
+    )
     @Transactional
     public ActiviteDTO uploadLettreInvitation(UUID id, MultipartFile file, boolean conforme) {
         Activite activite = getActiviteOrThrow(id);
@@ -775,6 +796,20 @@ public class PlanningService {
         emailService.envoyerTdrAuxAgents(activite, agents);
         activite.setTdrEmailEnvoye(true);
         activiteRepository.save(activite);
+
+        try {
+            Map<String, Object> details = new HashMap<>();
+            details.put("declenchePar", "MANUEL");
+            details.put("typeDocument", "TDR");
+            details.put("nbAgents", agents.size());
+
+            auditService.log(AuditLog.Action.ENVOI_EMAIL, AuditLog.Entite.EMAIL,
+                    activite.getId().toString(),
+                    "Renvoi manuel TDR : " + activite.getTitre(),
+                    details);
+        } catch (Exception e) {
+            log.error("Erreur log audit renvoyerTdr(): {}", e.getMessage());
+        }
     }
 
     public void renvoyerOrdreMission(UUID id) {
@@ -797,12 +832,33 @@ public class PlanningService {
         emailService.envoyerOrdreMissionAuxAgents(activite, agents);
         activite.setOrdreMissionEmailEnvoye(true);
         activiteRepository.save(activite);
+
+        try {
+            Map<String, Object> details = new HashMap<>();
+            details.put("declenchePar", "MANUEL");
+            details.put("typeDocument", "ORDRE_MISSION");
+            details.put("nbAgents", agents.size());
+
+            auditService.log(AuditLog.Action.ENVOI_EMAIL, AuditLog.Entite.EMAIL,
+                    activite.getId().toString(),
+                    "Renvoi manuel Ordre de Mission : " + activite.getTitre(),
+                    details);
+        } catch (Exception e) {
+            log.error("Erreur log audit renvoyerOrdreMission(): {}", e.getMessage());
+        }
     }
 
     // ============================================================
     // CHANGEMENT DE STATUT
     // ============================================================
 
+    @Auditable(
+            action = AuditLog.Action.CHANGEMENT_STATUT,
+            entite = AuditLog.Entite.ACTIVITE,
+            libelle = "Changement statut activité",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.titre + ' → ' + #result.statut"
+    )
     @Transactional
     public ActiviteDTO changerStatut(UUID id, String statut) {
         Activite activite = getActiviteOrThrow(id);
@@ -827,6 +883,7 @@ public class PlanningService {
                     "Une activité en Brouillon doit d'abord être Planifiée avant de changer d'état.");
         }
 
+        // ✅ CORRECTION : On exige l'OM pour passer manuellement en EN_COURS
         if (ancienStatut == Activite.StatutActivite.PLANIFIEE
                 && newStatut == Activite.StatutActivite.EN_COURS) {
             validerPassageEnCours(activite);
@@ -945,15 +1002,12 @@ public class PlanningService {
         if (Boolean.TRUE.equals(activite.getAuProgramme())) {
             return;
         }
-
         List<String> erreurs = new ArrayList<>();
-
         if (activite.getOrdreMissionPath() == null) {
             erreurs.add("l'Ordre de Mission");
         } else if (!Boolean.TRUE.equals(activite.getOrdreMissionConforme())) {
             erreurs.add("la confirmation 'conforme à l'original' de l'Ordre de Mission");
         }
-
         if (!erreurs.isEmpty()) {
             throw new BusinessException(
                     "Impossible de démarrer : veuillez renseigner " + String.join(", ", erreurs) + ".");
@@ -1017,10 +1071,15 @@ public class PlanningService {
                 .sum();
     }
 
-    public PlanningMensuelDTO getPlanningMensuel(YearMonth mois) {
+    public PlanningMensuelDTO getPlanningMensuel(YearMonth mois, Utilisateur utilisateur) {
         LocalDate debut = mois.atDay(1), fin = mois.atEndOfMonth();
         List<Activite> activites = activiteRepository.findByPeriode(debut, fin);
-        List<UUID> activiteIds = activites.stream().map(Activite::getId).toList();
+
+        List<Activite> activitesVisibles = activites.stream()
+                .filter(a -> peutVoirActivite(a, utilisateur))
+                .toList();
+
+        List<UUID> activiteIds = activitesVisibles.stream().map(Activite::getId).toList();
 
         Map<UUID, List<Affectation>> affectationsParActivite = new HashMap<>();
         if (!activiteIds.isEmpty()) {
@@ -1031,7 +1090,7 @@ public class PlanningService {
             }
         }
 
-        List<ActiviteDTO> activiteDTOs = activites.stream()
+        List<ActiviteDTO> activiteDTOs = activitesVisibles.stream()
                 .map(a -> convertToDTOWithAffectations(a, affectationsParActivite.getOrDefault(a.getId(), List.of())))
                 .toList();
 
@@ -1051,6 +1110,47 @@ public class PlanningService {
                 .build();
     }
 
+    private boolean peutVoirActivite(Activite activite, Utilisateur utilisateur) {
+        if (activite == null || utilisateur == null) return false;
+
+        Activite.StatutActivite statut = activite.getStatut();
+
+        if (statut == Activite.StatutActivite.BROUILLON) return true;
+
+        if (statut == Activite.StatutActivite.EN_ATTENTE_VALIDATION
+                || statut == Activite.StatutActivite.RENVOYE_POUR_CORRECTION) {
+            return estUtilisateurAutoriseAuxActivitesEnValidation(utilisateur);
+        }
+
+        if (statut == Activite.StatutActivite.PLANIFIEE) {
+            if (activite.getNiveauValidationActuel() != null) {
+                return estUtilisateurAutoriseAuxActivitesEnValidation(utilisateur);
+            }
+            return true;
+        }
+
+        return true;
+    }
+
+    private boolean estUtilisateurAutoriseAuxActivitesEnValidation(Utilisateur utilisateur) {
+        if (utilisateur == null || utilisateur.getProfils() == null) return false;
+        Set<String> profils = utilisateur.getProfilCodes();
+        if (profils == null) return false;
+
+        Set<String> profilsAutorises = Set.of(
+                ProfilCodeNormalizer.SUPER_ADMIN,
+                ProfilCodeNormalizer.PLANIFICATEUR,
+                ProfilCodeNormalizer.VALIDATEUR_NIVEAU_1,
+                ProfilCodeNormalizer.VALIDATEUR_NIVEAU_2,
+                ProfilCodeNormalizer.VALIDATEUR_NIVEAU_3
+        );
+        for (String p : profils) {
+            String normalise = ProfilCodeNormalizer.normaliser(p);
+            if (profilsAutorises.contains(normalise)) return true;
+        }
+        return false;
+    }
+
     private ActiviteDTO convertToDTOWithAffectations(Activite activite, List<Affectation> affectations) {
         List<UUID> agentIds = new ArrayList<>();
         List<String> agentNoms = new ArrayList<>();
@@ -1064,7 +1164,6 @@ public class PlanningService {
                     agentNoms.add(aff.getAgent().getNomComplet());
                     agentZonesList.add(aff.getZoneAffectation());
                 }
-
                 if (Boolean.TRUE.equals(aff.getEnConflit())) {
                     conflits.add(ConflitAgentDTO.builder()
                             .agentId(aff.getAgent().getId())
@@ -1115,6 +1214,7 @@ public class PlanningService {
                 .lettreInvitationConforme(activite.getLettreInvitationConforme())
                 .tdrEmailEnvoye(activite.getTdrEmailEnvoye())
                 .ordreMissionEmailEnvoye(activite.getOrdreMissionEmailEnvoye())
+                .motifRenvoi(activite.getMotifRenvoi())
                 .build();
     }
 
@@ -1140,6 +1240,12 @@ public class PlanningService {
                 .build();
     }
 
+    @Auditable(
+            action = AuditLog.Action.SUPPRESSION,
+            entite = AuditLog.Entite.ACTIVITE,
+            libelle = "Suppression activité",
+            idSpel = "#id.toString()"
+    )
     @Transactional
     public void supprimerActivite(UUID id) {
         if (!activiteRepository.existsById(id)) {
@@ -1149,8 +1255,13 @@ public class PlanningService {
         activiteRepository.deleteById(id);
     }
 
-    public ActiviteDTO getActiviteById(UUID id) {
+    public ActiviteDTO getActiviteById(UUID id, Utilisateur utilisateur) {
         Activite activite = getActiviteOrThrow(id);
+
+        if (!peutVoirActivite(activite, utilisateur)) {
+            throw new ResourceNotFoundException("Activité non trouvée: " + id);
+        }
+
         return convertToDTOWithAffectations(activite, affectationRepository.findByActiviteIdWithAgent(id));
     }
 
@@ -1164,5 +1275,129 @@ public class PlanningService {
             log.warn("TypeLieu invalide reçu: '{}' → NON_RESIDENT par défaut", typeLieuStr);
             return Activite.TypeLieu.NON_RESIDENT;
         }
+    }
+
+    // ============================================================
+    // AUTO-PASSAGE DE STATUT
+    // ============================================================
+
+    @Transactional
+    public int autoPassageEnTerminee() {
+        LocalDate today = LocalDate.now();
+        List<Activite> activitesATerminer = activiteRepository
+                .findAllByStatutAndDateFinBefore(Activite.StatutActivite.EN_COURS, today);
+
+        int count = 0;
+        for (Activite a : activitesATerminer) {
+            try {
+                a.setStatut(Activite.StatutActivite.TERMINEE);
+                activiteRepository.save(a);
+                count++;
+
+                try {
+                    Map<String, Object> details = new HashMap<>();
+                    details.put("motif", "AUTO - date de fin atteinte");
+                    details.put("ancienStatut", "EN_COURS");
+                    details.put("dateFin", a.getDateFin());
+                    auditService.log(AuditLog.Action.CHANGEMENT_STATUT, AuditLog.Entite.ACTIVITE,
+                            a.getId().toString(),
+                            "Auto-passage EN_COURS → TERMINEE : " + a.getTitre(),
+                            details);
+                } catch (Exception ex) {
+                    log.error("Erreur audit auto-terminaison '{}': {}", a.getTitre(), ex.getMessage());
+                }
+
+                log.info("Activité '{}' passée automatiquement en TERMINEE (date fin: {})",
+                        a.getTitre(), a.getDateFin());
+            } catch (Exception e) {
+                log.error("Erreur auto-terminaison '{}': {}", a.getTitre(), e.getMessage());
+            }
+        }
+        return count;
+    }
+
+    @Transactional
+    public void autoPassageEnCours(UUID activiteId) {
+        Activite activite = getActiviteOrThrow(activiteId);
+
+        if (activite.getStatut() != Activite.StatutActivite.PLANIFIEE) return;
+        if (Boolean.TRUE.equals(activite.getAuProgramme())) return;
+        if (activite.getOrdreMissionPath() == null) return;
+        if (!Boolean.TRUE.equals(activite.getOrdreMissionConforme())) return;
+
+        LocalDate today = LocalDate.now();
+        if (activite.getDateDebut() == null || today.isBefore(activite.getDateDebut())) {
+            log.info("Activité '{}' : OM conforme mais date de début ({}) pas encore atteinte. " +
+                    "Reste en PLANIFIEE.", activite.getTitre(), activite.getDateDebut());
+            return;
+        }
+
+        activite.setStatut(Activite.StatutActivite.EN_COURS);
+        activiteRepository.save(activite);
+
+        try {
+            Map<String, Object> details = new HashMap<>();
+            details.put("motif", "AUTO - OM uploadé + date début atteinte");
+            details.put("ancienStatut", "PLANIFIEE");
+            auditService.log(AuditLog.Action.CHANGEMENT_STATUT, AuditLog.Entite.ACTIVITE,
+                    activite.getId().toString(),
+                    "Auto-passage PLANIFIEE → EN_COURS : " + activite.getTitre(),
+                    details);
+        } catch (Exception ex) {
+            log.error("Erreur audit auto-en-cours '{}': {}", activite.getTitre(), ex.getMessage());
+        }
+
+        log.info("Activité '{}' passée automatiquement en EN_COURS (OM uploadé)", activite.getTitre());
+    }
+
+    @Transactional(readOnly = true)
+    public int notifierOmManquants() {
+        LocalDate today = LocalDate.now();
+        List<Activite> manquants = activiteRepository
+                .findPlanifieesSansOmConformeAvantDate(today);
+
+        if (manquants.isEmpty()) {
+            log.info("Aucune activité avec OM manquant.");
+            return 0;
+        }
+
+        log.info("{} activité(s) avec OM manquant à notifier", manquants.size());
+
+        try {
+            emailService.notifierOmManquantsAuxPlanificateurs(manquants);
+        } catch (Exception e) {
+            log.error("Échec notification OM manquants: {}", e.getMessage(), e);
+            return 0;
+        }
+        return manquants.size();
+    }
+    /**
+     * ✅ Passe en EN_COURS les activités PLANIFIEE dont la date de début est atteinte
+     * et qui ont un OM conforme (ou qui sont au programme).
+     * Retourne le nombre d'activités mises à jour.
+     */
+    @Transactional
+    public int autoPassageEnCours() {
+        LocalDate aujourdHui = LocalDate.now();
+        List<Activite> activitesADemarrer = activiteRepository.findPlanifieesQuiDoiventDemarrer(aujourdHui);
+
+        int count = 0;
+        for (Activite activite : activitesADemarrer) {
+            // Vérifier si l'OM est présent et conforme (sauf si au programme)
+            boolean omOk = activite.getAuProgramme() ||
+                    (activite.getOrdreMissionPath() != null && activite.getOrdreMissionConforme());
+
+            if (omOk) {
+                activite.setStatut(Activite.StatutActivite.EN_COURS);
+                activiteRepository.save(activite);
+                count++;
+                log.info("✅ Activité '{}' (ID: {}) passée automatiquement en EN_COURS",
+                        activite.getTitre(), activite.getId());
+            } else {
+                log.warn("⚠️ Activité '{}' (ID: {}) commence aujourd'hui mais l'OM est manquant ou non conforme. Reste en PLANIFIEE.",
+                        activite.getTitre(), activite.getId());
+            }
+        }
+        return count;
     }
 }

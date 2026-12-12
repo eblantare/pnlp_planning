@@ -1,1 +1,79 @@
-<p>archives-tdr works!</p>
+<div class="page-container">
+    <div class="page-header">
+        <h1><i class="pi pi-file-pdf"></i> Archives — Termes de référence (TDR)</h1>
+        <p class="subtitle">Tous les TDR envoyés aux agents, archivés automatiquement.</p>
+    </div>
+
+    <!-- FILTRES -->
+    <div class="filters-card">
+        <div class="search-box">
+            <i class="pi pi-search"></i>
+            <input type="text"
+                   [(ngModel)]="searchTerm"
+                   (input)="applyFilter()"
+                   placeholder="Rechercher un titre ou un fichier...">
+        </div>
+        <div class="page-size-selector">
+            <label>Afficher</label>
+            <select [(ngModel)]="itemsPerPage" (change)="onItemsPerPageChange()" class="form-control">
+                <option *ngFor="let opt of pageSizeOptions" [ngValue]="opt">{{ opt }}</option>
+            </select>
+            <label>par page</label>
+        </div>
+    </div>
+
+    <!-- TABLEAU -->
+    <div class="section-card">
+        <div *ngIf="isLoading" class="loading-container">
+            <div class="spinner"></div>
+            <p>Chargement...</p>
+        </div>
+
+        <div class="table-responsive" *ngIf="!isLoading">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>Date d'envoi</th>
+                    <th>Titre de l'activité</th>
+                    <th>Nom du fichier</th>
+                    <th class="col-center">Action</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr *ngFor="let doc of paginatedArchives">
+                    <td>{{ doc.dateArchivage | date:'dd/MM/yyyy HH:mm' }}</td>
+                    <td><strong>{{ doc.titreActivite }}</strong></td>
+                    <td>{{ doc.nomFichier }}</td>
+                    <td class="col-center">
+                        <button class="btn-download" (click)="telecharger(doc)">
+                            <i class="pi pi-download"></i> Télécharger
+                        </button>
+                    </td>
+                </tr>
+                <tr *ngIf="filteredArchives.length === 0">
+                    <td colspan="4" class="empty-row">
+                        <div class="empty-state">
+                            <i class="pi pi-inbox empty-icon"></i>
+                            <p>Aucun TDR ne correspond à votre recherche.</p>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- PAGINATION -->
+        <div class="pagination-container" *ngIf="filteredArchives.length > 0">
+            <div class="pagination-info">
+                {{ getStartIndex() }} - {{ getEndIndex() }} sur {{ filteredArchives.length }}
+            </div>
+            <div class="pagination">
+                <button class="pagination-btn" [disabled]="currentPage === 1" (click)="onPageChange(currentPage - 1)">◀ Précédent</button>
+                <div class="pagination-numbers">
+                    <button *ngFor="let page of pages" class="pagination-number" [class.active]="page === currentPage" (click)="onPageChange(page)">{{ page }}</button>
+                </div>
+                <button class="pagination-btn" [disabled]="currentPage === totalPages" (click)="onPageChange(currentPage + 1)">Suivant ▶</button>
+            </div>
+        </div>
+    </div>
+</div>

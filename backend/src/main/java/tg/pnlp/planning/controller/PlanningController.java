@@ -11,6 +11,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import tg.pnlp.planning.dto.*;
+import tg.pnlp.planning.exception.ResourceNotFoundException;
+import tg.pnlp.planning.service.ImportActiviteService;
 import tg.pnlp.planning.service.PlanningService;
 
 import java.time.LocalDate;
@@ -18,6 +20,9 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.security.core.Authentication;
+import tg.pnlp.planning.entity.Utilisateur;
+import tg.pnlp.planning.repository.UtilisateurRepository;
 
 @RestController
 @RequestMapping("/planning")
@@ -26,21 +31,29 @@ import java.util.UUID;
 public class PlanningController {
 
     private final PlanningService planningService;
+    private final ImportActiviteService importActiviteService;
+    private final UtilisateurRepository utilisateurRepository;
 
     // ============================================================
     // ✅ LECTURE (GET)
     // ============================================================
 
     @GetMapping("/mensuel")
-    @Operation(summary = "Planning mensuel (lecture seule pour CONSULTANT/OBSERVATEUR/AGENT)")
+    @Operation(summary = "Planning mensuel")
     public ResponseEntity<PlanningMensuelDTO> planningMensuel(
-            @RequestParam int annee, @RequestParam int mois) {
-        return ResponseEntity.ok(planningService.getPlanningMensuel(YearMonth.of(annee, mois)));
+            @RequestParam int annee, @RequestParam int mois,
+            Authentication authentication) {
+        Utilisateur utilisateur = utilisateurRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable"));
+        return ResponseEntity.ok(planningService.getPlanningMensuel(
+                YearMonth.of(annee, mois), utilisateur));
     }
 
     @GetMapping("/activites/{id}")
-    public ResponseEntity<ActiviteDTO> getActivite(@PathVariable UUID id) {
-        return ResponseEntity.ok(planningService.getActiviteById(id));
+    public ResponseEntity<ActiviteDTO> getActivite(@PathVariable UUID id, Authentication authentication) {
+        Utilisateur utilisateur = utilisateurRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable"));
+        return ResponseEntity.ok(planningService.getActiviteById(id, utilisateur));
     }
 
     @GetMapping("/activites/{id}/fichiers/{type}")
@@ -198,5 +211,10 @@ public class PlanningController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate debut,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
         return ResponseEntity.ok(planningService.trouverRemplacantsPossibles(debut, fin));
+    }
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLANIFICATEUR')")
+    public ResponseEntity<List<ActiviteDTO>> importerActivites(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(importActiviteService.importerActivites(file));
     }
 }

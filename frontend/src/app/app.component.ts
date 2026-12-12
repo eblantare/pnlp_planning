@@ -51,8 +51,8 @@ import { HasPermissionDirective } from './shared/directives/has-permission.direc
               <span>Statistiques</span>
             </a>
 
-            <!-- ✅ NOUVEAU : Sous-menu Archives -->
-            <div class="nav-dropdown" *ngIf="permissionService.aAccesAuMenu('ARCHIVES') || true"> <!-- Retirer "|| true" en prod -->
+            <!-- Sous-menu Archives -->
+            <div class="nav-dropdown" *ngIf="permissionService.aAccesAuMenu('PLANNING')">
               <button class="nav-link dropdown-toggle"
                       [class.active]="isArchivesMenuActive()"
                       (click)="toggleArchivesMenu($event)">
@@ -74,14 +74,19 @@ import { HasPermissionDirective } from './shared/directives/has-permission.direc
                   <i class="pi pi-envelope"></i>
                   <span>Lettres d'invitation</span>
                 </a>
+                <a routerLink="/archives/pta" routerLinkActive="active" class="dropdown-item">
+                       <i class="pi pi-folder-open"></i>
+                        <span>PTA</span>
+                </a>
               </div>
             </div>
 
-            <!-- Sous-menu Administration -->
+            <!-- Sous-menu Administration (inclut maintenant Journal d'audit) -->
             <div class="nav-dropdown"
                  *ngIf="permissionService.aAccesAuMenu('AGENTS') ||
                         permissionService.aAccesAuMenu('PROFILS') ||
-                        permissionService.aAccesAuMenu('UTILISATEURS')">
+                        permissionService.aAccesAuMenu('UTILISATEURS') ||
+                        permissionService.aAccesAuMenu('AUDIT')">
               <button class="nav-link dropdown-toggle"
                       [class.active]="isAdminMenuActive()"
                       (click)="toggleAdminMenu($event)">
@@ -105,6 +110,13 @@ import { HasPermissionDirective } from './shared/directives/has-permission.direc
                    routerLink="/utilisateurs" routerLinkActive="active" class="dropdown-item">
                   <i class="pi pi-user"></i>
                   <span>Utilisateurs</span>
+                </a>
+
+                <!-- ✅ NOUVEAU : Journal d'audit dans le sous-menu Administration -->
+                <a *appHasPermission="'menu:AUDIT'"
+                   routerLink="/audit-logs" routerLinkActive="active" class="dropdown-item">
+                  <i class="pi pi-history"></i>
+                  <span>Journal d'audit</span>
                 </a>
               </div>
             </div>
@@ -211,9 +223,9 @@ import { HasPermissionDirective } from './shared/directives/has-permission.direc
 export class AppComponent implements OnInit, OnDestroy {
     title = 'PNLP Planning';
 
-    // États des menus
+    // États des menus (Audit n'a plus besoin d'état, il est dans Administration)
     isAdminMenuOpen = false;
-    isArchivesMenuOpen = false; // ✅ NOUVEAU
+    isArchivesMenuOpen = false;
 
     // ⏰ Horloge
     heureActuelle = '';
@@ -269,25 +281,26 @@ export class AppComponent implements OnInit, OnDestroy {
         this.ringOffset = circonference - (circonference * secondes / 60);
     }
 
-    // ✅ Gestion du menu Administration
+    // ✅ Gestion du menu Administration (inclut Journal d'audit)
     toggleAdminMenu(event: Event): void {
         event.stopPropagation();
         this.isAdminMenuOpen = !this.isAdminMenuOpen;
-        this.isArchivesMenuOpen = false; // Ferme l'autre menu
+        this.isArchivesMenuOpen = false;
     }
 
     isAdminMenuActive(): boolean {
         const path = window.location.pathname;
         return path.includes('/agents') ||
             path.includes('/profils') ||
-            path.includes('/utilisateurs');
+            path.includes('/utilisateurs') ||
+            path.includes('/audit-logs');   // ✅ NOUVEAU : Audit marque Administration comme actif
     }
 
     // ✅ Gestion du menu Archives
     toggleArchivesMenu(event: Event): void {
         event.stopPropagation();
         this.isArchivesMenuOpen = !this.isArchivesMenuOpen;
-        this.isAdminMenuOpen = false; // Ferme l'autre menu
+        this.isAdminMenuOpen = false;
     }
 
     isArchivesMenuActive(): boolean {

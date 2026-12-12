@@ -117,6 +117,26 @@
 }
 
 .btn-secondary:hover { background: #e0e0e0; }
+/* ✅ Bouton Importer — orange */
+.btn-import {
+    background: linear-gradient(135deg, #1565C0 0%, #E65100 100%);
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 8px rgba(245, 124, 0, 0.3);
+    transition: all 0.3s;
+}
+
+.btn-import:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(245, 124, 0, 0.45);
+}
 
 .btn-warning {
     background: linear-gradient(135deg, #f59e0b, #d97706);
@@ -3201,4 +3221,80 @@ textarea.form-control {
 .alert-close-btn:hover {
     opacity: 1;
     background: rgba(0, 0, 0, 0.08);
+}
+/* ============================================================ */
+/* ✅ Multi-zone                                                */
+/* ============================================================ */
+.toggle-multi-zone-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 16px;
+    background: #F3F4F6;
+    border: 1px solid #E5E7EB;
+    border-radius: 8px;
+}
+
+.toggle-multi-zone-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.9rem;
+}
+
+.toggle-multi-zone-text small {
+    color: #6B7280;
+    font-size: 0.8rem;
+}
+
+.badge-multi-zone {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    background: #FEF3C7;
+    color: #92400E;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+/* ============================================================ */
+/* ✅ Badge alerte OM manquant                                  */
+/* ============================================================ */
+.badge-om-alerte {
+    display: block;
+    margin-bottom: 6px;
+    padding: 5px 10px;
+    background: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    animation: pulseAlerte 2s infinite;
+    cursor: help;
+    white-space: nowrap;
+}
+
+@keyframes pulseAlerte {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4);
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(220, 38, 38, 0);
+    }
+}
+/* ✅ En-tête pour le modal "En attente de validation" (vert) */
+.modal-header-info {
+    background: linear-gradient(135deg, #E0F2F1 0%, #B2DFDB 100%);
+    border-bottom: 1px solid #80CBC4;
+}
+
+.modal-header-info h2 {
+    color: #004D40;
+}
+
+.modal-header-info .modal-subtitle {
+    color: #00695C;
 }

@@ -6,12 +6,12 @@
             <p class="subtitle">Gérer les agents du PNLP</p>
         </div>
         <p-button  *appHasPermission="'crudAgents'" icon="pi pi-plus"
-                  [rounded]="true"
-                  severity="success"
-                  size="large"
-                  pTooltip="Nouvel agent"
-                  tooltipPosition="left"
-                  (onClick)="openCreateForm()">
+                   [rounded]="true"
+                   severity="success"
+                   size="large"
+                   pTooltip="Nouvel agent"
+                   tooltipPosition="left"
+                   (onClick)="openCreateForm()">
         </p-button>
     </div>
 
@@ -91,6 +91,16 @@
                     <option value="INACTIF">Inactif</option>
                 </select>
             </div>
+            <!-- ✅ NOUVEAU : filtre par rôle -->
+            <div class="filter-group">
+                <label>Rôle spécial</label>
+                <select [(ngModel)]="filterRoleSpecial" (change)="applyFilters()" class="form-control">
+                    <option value="">Tous les rôles</option>
+                    <option value="AUCUN">Aucun</option>
+                    <option value="CHEF_UNITE">Chef d'unité</option>
+                    <option value="COORDONNATEUR">Coordonnateur</option>
+                </select>
+            </div>
         </div>
     </div>
 
@@ -131,6 +141,7 @@
                     <th>Téléphone</th>
                     <th>Poste</th>
                     <th>Unité / Service</th>
+                    <th class="col-role">Rôle</th>          <!-- ✅ NOUVEAU -->
                     <th class="col-statut">Statut</th>
                     <th class="col-actions">Actions</th>
                 </tr>
@@ -148,6 +159,15 @@
                     <td>{{ agent.telephone || '-' }}</td>
                     <td>{{ agent.poste || '-' }}</td>
                     <td>{{ agent.unite || '-' }}</td>
+                    <!-- ✅ NOUVEAU : badge du rôle -->
+                    <td class="col-role">
+                        <span *ngIf="agent.roleSpecial && agent.roleSpecial !== 'AUCUN'"
+                              class="badge-role"
+                              [ngClass]="agent.roleSpecial === 'CHEF_UNITE' ? 'badge-role-chef' : 'badge-role-coordo'">
+                            {{ getRoleIcon(agent.roleSpecial) }} {{ getRoleLabel(agent.roleSpecial) }}
+                        </span>
+                        <span *ngIf="!agent.roleSpecial || agent.roleSpecial === 'AUCUN'" class="text-muted">-</span>
+                    </td>
                     <td class="col-statut">
                         <span class="badge" [ngClass]="agent.actif ? 'badge-actif' : 'badge-inactif'">
                             {{ agent.actif ? 'Actif' : 'Inactif' }}
@@ -161,7 +181,7 @@
                     </td>
                 </tr>
                 <tr *ngIf="paginatedAgents.length === 0">
-                    <td colspan="8" class="empty-row">
+                    <td colspan="9" class="empty-row">
                         <div class="empty-state">
                             <i class="pi pi-inbox empty-icon"></i>
                             <p>Aucun agent trouvé</p>
@@ -260,6 +280,27 @@
                                class="form-control" placeholder="Ex: Unité Surveillance">
                     </div>
                 </div>
+
+                <!-- ✅ NOUVEAU : sélection du rôle spécial (boutons radio) -->
+                <div class="form-group">
+                    <label class="form-label">Rôle spécial</label>
+                    <div class="roles-radio-group">
+                        <label *ngFor="let role of rolesSpeciaux"
+                               class="role-radio-card"
+                               [class.selected]="formData.roleSpecial === role.value">
+                            <input type="radio"
+                                   [name]="'roleSpecial'"
+                                   [value]="role.value"
+                                   [(ngModel)]="formData.roleSpecial">
+                            <span class="role-icon">{{ role.icon }}</span>
+                            <span class="role-label">{{ role.label }}</span>
+                        </label>
+                    </div>
+                    <span class="form-hint">
+                        <strong>Chef d'unité</strong> et <strong>Coordonnateur</strong> reçoivent automatiquement
+                        tous les TDR envoyés aux activités, en plus des agents affectés.
+                    </span>
+                </div>
             </div>
 
             <div class="modal-footer">
@@ -310,6 +351,18 @@
                 <div class="detail-row">
                     <span class="detail-label">Unité / Service :</span>
                     <span class="detail-value">{{ selectedAgent.unite || '-' }}</span>
+                </div>
+                <!-- ✅ NOUVEAU : rôle dans le détail -->
+                <div class="detail-row">
+                    <span class="detail-label">Rôle spécial :</span>
+                    <span class="detail-value">
+                        <span *ngIf="selectedAgent.roleSpecial && selectedAgent.roleSpecial !== 'AUCUN'"
+                              class="badge-role"
+                              [ngClass]="selectedAgent.roleSpecial === 'CHEF_UNITE' ? 'badge-role-chef' : 'badge-role-coordo'">
+                            {{ getRoleIcon(selectedAgent.roleSpecial) }} {{ getRoleLabel(selectedAgent.roleSpecial) }}
+                        </span>
+                        <span *ngIf="!selectedAgent.roleSpecial || selectedAgent.roleSpecial === 'AUCUN'">Aucun</span>
+                    </span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">Statut :</span>

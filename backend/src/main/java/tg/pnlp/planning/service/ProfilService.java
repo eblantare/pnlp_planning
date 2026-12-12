@@ -13,6 +13,8 @@ import tg.pnlp.planning.repository.ProfilRepository;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import tg.pnlp.planning.audit.Auditable;
+import tg.pnlp.planning.entity.AuditLog;
 
 @Service
 @RequiredArgsConstructor
@@ -39,6 +41,11 @@ public class ProfilService {
         return convertToDTO(profil);
     }
 
+
+    @Auditable(action = AuditLog.Action.CREATION,
+            entite = AuditLog.Entite.PROFIL,
+            libelle = "Création profil",
+            libelleSpel = "#result.code")
     @Transactional
     public ProfilDTO createProfil(ProfilDTO dto) {
         if (profilRepository.existsByCode(dto.getCode())) {
@@ -58,6 +65,13 @@ public class ProfilService {
         return convertToDTO(profil);
     }
 
+    @Auditable(
+            action = AuditLog.Action.MODIFICATION,
+            entite = AuditLog.Entite.PROFIL,
+            libelle = "Modification profil",
+            idSpel = "#id.toString()",
+            libelleSpel = "#result.libelle"
+    )
     @Transactional
     public ProfilDTO updateProfil(UUID id, ProfilDTO dto) {
         Profil profil = profilRepository.findById(id)
@@ -100,6 +114,12 @@ public class ProfilService {
     /**
      * ✅ MODIFIÉ : Suppression réelle (pas de désactivation)
      */
+    @Auditable(
+            action = AuditLog.Action.SUPPRESSION,
+            entite = AuditLog.Entite.PROFIL,
+            libelle = "Suppression profil",
+            idSpel = "#id.toString()"
+    )
     @Transactional
     public void deleteProfil(UUID id) {
         Profil profil = profilRepository.findById(id)

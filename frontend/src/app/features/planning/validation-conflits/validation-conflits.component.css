@@ -535,3 +535,60 @@
     border-color: #2E7D32;
     box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.1);
 }
+
+/* ============================================================ */
+/* ✅ Motif de résolution (champ dans la carte du conflit)      */
+/* ============================================================ */
+.motif-container {
+    display: block !important;
+    margin-top: 12px;
+    padding: 12px;
+    background: #FFF8E1;
+    border-left: 4px solid #F57C00;
+    border-radius: 8px;
+}
+
+.motif-label {
+    display: block;
+    font-weight: 600;
+    color: #E65100;
+    margin-bottom: 6px;
+    font-size: 14px;
+}
+
+.motif-label .required {
+    color: #C62828;
+    font-weight: 700;
+}
+
+.motif-label .optional {
+    color: #6B7280;
+    font-weight: 400;
+    font-size: 12px;
+    margin-left: 4px;
+}
+
+.motif-textarea {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid #F57C00;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+    background: white;
+}
+
+.motif-textarea:focus {
+    outline: none;
+    border-color: #E65100;
+    box-shadow: 0 0 0 3px rgba(245, 124, 0, 0.15);
+}
+
+.motif-hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #C62828;
+    font-weight: 500;
+}

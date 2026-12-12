@@ -144,6 +144,9 @@ public class Activite {
     @OneToMany(mappedBy = "activite", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private Set<Affectation> affectations = new HashSet<>();
+    // Dans Activite.java
+    @Column(name = "motif_renvoi", columnDefinition = "TEXT")
+    private String motifRenvoi;
 
     /**
      * ✅ Calcule le nombre de jours d'une activité.

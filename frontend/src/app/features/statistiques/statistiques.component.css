@@ -900,12 +900,7 @@
     gap: 14px;
 }
 
-.status-bar-row {
-    display: grid;
-    grid-template-columns: 140px 1fr 80px;
-    align-items: center;
-    gap: 16px;
-}
+
 
 .status-info {
     display: flex;
@@ -965,13 +960,65 @@
     min-width: 40px;
     text-align: center;
 }
+.donut-chart {
+    cursor: help; /* Curseur d'aide sur le donut */
+}
+/* ✅ NOUVEAU : Style de la bulle d'information du Donut */
+.donut-chart {
+    cursor: crosshair;
+}
+@keyframes fadeIn {
+    from { opacity: 0; transform: translate(-50%, -45%); }
+    to { opacity: 1; transform: translate(-50%, -50%); }
+}
+/* ============================================================ */
+/* ✅ CORRECTION : Interactions et Infobulle du Donut           */
+/* ============================================================ */
 
-@media (max-width: 768px) {
-    .evolution-layout {
-        flex-direction: column;
-    }
-    .status-bar-row {
-        grid-template-columns: 110px 1fr 70px;
-        gap: 8px;
-    }
+/* Curseur d'aide pour indiquer que la zone est interactive */
+.donut-chart {
+    cursor: crosshair;
+}
+
+/* Style de la bulle d'information personnalisée */
+.custom-tooltip {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(17, 24, 39, 0.95);
+    color: #ffffff;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none; /* Empêche la bulle de bloquer la souris */
+    z-index: 10;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    animation: fadeIn 0.15s ease-out;
+}
+
+/* Pour s'assurer que le texte du tooltip gère bien les sauts de ligne (\n) */
+.custom-tooltip span {
+    display: block;
+}
+
+/* Effet d'apparition fluide */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translate(-50%, -45%); }
+    to { opacity: 1; transform: translate(-50%, -50%); }
+}
+
+/* Effet de surbrillance au survol des lignes de la légende */
+.status-bar-row {
+    cursor: help;
+    padding: 4px 8px;
+    border-radius: 8px;
+    transition: background-color 0.2s ease;
+}
+
+.status-bar-row:hover {
+    background-color: #F3F4F6;
 }

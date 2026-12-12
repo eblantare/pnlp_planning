@@ -47,7 +47,7 @@ export class StatistiquesComponent implements OnInit {
     showRepartitionChart = true;
     showDetailTable = true;
     showFinancementChart = false;
-    showEvolutionChart = true; // ✅ NOUVEAU
+    showEvolutionChart = true;
 
     showHistoriqueModal = false;
     historiqueAgent: AgentStat | null = null;
@@ -58,6 +58,8 @@ export class StatistiquesComponent implements OnInit {
 
     showAgentDetailsModal = false;
     selectedAgentDetails: AgentStat | null = null;
+
+    donutTooltip = '';
 
     Math = Math;
 
@@ -127,7 +129,7 @@ export class StatistiquesComponent implements OnInit {
         switch (this.modePeriode) {
             case 'SEMAINE': {
                 const { debut, fin } = this.getDatesSemaine(this.semaineISO);
-                obs$ = this.statistiquesService.getStatistiquesPeriode(debut, fin);
+                obs$ = this.statistiquesService.getStatistiquesPeriode(debut, fin, false);
                 break;
             }
             case 'MOIS':
@@ -136,12 +138,12 @@ export class StatistiquesComponent implements OnInit {
             case 'ANNEE': {
                 const debut = `${this.annee}-01-01`;
                 const fin = `${this.annee}-12-31`;
-                obs$ = this.statistiquesService.getStatistiquesPeriode(debut, fin);
+                obs$ = this.statistiquesService.getStatistiquesPeriode(debut, fin, true);
                 break;
             }
             case 'INTERVALLE':
                 obs$ = this.statistiquesService.getStatistiquesPeriode(
-                    this.intervalleDebut, this.intervalleFin);
+                    this.intervalleDebut, this.intervalleFin, false);
                 break;
         }
 
@@ -455,7 +457,6 @@ export class StatistiquesComponent implements OnInit {
         this.showFinancementChart = !this.showFinancementChart;
     }
 
-    // ✅ NOUVEAU : GRAPHIQUE ÉVOLUTION
     toggleEvolutionChart(): void {
         this.showEvolutionChart = !this.showEvolutionChart;
     }
@@ -481,6 +482,51 @@ export class StatistiquesComponent implements OnInit {
         return Math.round((value / this.statistiques.totalActivites) * 100);
     }
 
+    getTooltipStatut(s: any): string {
+        const pourcentage = this.getPourcentage(s.value);
+        return `${s.label}\n${s.value} activité(s) sur un total de ${this.statistiques?.totalActivites}\nSoit ${pourcentage}% du total.`;
+    }
+
+    onDonutMouseMove(event: MouseEvent): void {
+        const statuts = this.getStatutsList();
+        if (statuts.length === 0) return;
+
+        const element = event.currentTarget as HTMLElement;
+        const rect = element.getBoundingClientRect();
+
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+
+        const x = event.clientX - centerX;
+        const y = event.clientY - centerY;
+
+        let angleRad = Math.atan2(y, x);
+        let angleDeg = angleRad * (180 / Math.PI) + 90;
+        if (angleDeg < 0) angleDeg += 360;
+
+        let currentAngle = 0;
+        let hoveredStatut = null;
+
+        for (let s of statuts) {
+            const percent = this.getPourcentage(s.value);
+            const sliceAngle = (percent / 100) * 360;
+
+            if (angleDeg >= currentAngle && angleDeg < (currentAngle + sliceAngle)) {
+                hoveredStatut = s;
+                break;
+            }
+            currentAngle += sliceAngle;
+        }
+
+        if (hoveredStatut) {
+            this.donutTooltip = `${hoveredStatut.label}\n${hoveredStatut.value} activité(s)\nSoit ${this.getPourcentage(hoveredStatut.value)}% du total.`;
+        }
+    }
+
+    onDonutMouseLeave(): void {
+        this.donutTooltip = '';
+    }
+
     getConicGradient(): string {
         const statuts = this.getStatutsList();
         if (statuts.length === 0) return '#F3F4F6';
@@ -499,9 +545,6 @@ export class StatistiquesComponent implements OnInit {
         return `conic-gradient(${gradient.join(', ')})`;
     }
 
-    // ============================================================
-    // TOOLTIP TAUX OCCUPATION
-    // ============================================================
     getTooltipOccupation(agent: AgentStat): string {
         return `${agent.nomComplet}\n` +
             `Jours mission : ${agent.joursMission} / ${agent.joursOuvrables} jours ouvrables\n` +
@@ -511,9 +554,6 @@ export class StatistiquesComponent implements OnInit {
             `Activités : ${agent.nombreActivites}`;
     }
 
-    // ============================================================
-    // FILTRES & PAGINATION
-    // ============================================================
     getFilteredAgents(): StatistiquesAgent[] {
         if (!this.statistiques) return [];
         let filtered = [...this.statistiques.agents];
@@ -612,9 +652,6 @@ export class StatistiquesComponent implements OnInit {
         this.currentPage = 1;
     }
 
-    // ============================================================
-    // STATUTS
-    // ============================================================
     getStatutClass(statut: string): string {
         switch (statut) {
             case 'EN_MISSION': return 'statut-en-mission';
@@ -678,9 +715,6 @@ export class StatistiquesComponent implements OnInit {
         }
     }
 
-    // ============================================================
-    // TAUX
-    // ============================================================
     getTauxColor(taux: number): string {
         if (taux >= 80) return '#DC2626';
         if (taux >= 50) return '#F59E0B';
@@ -716,9 +750,6 @@ export class StatistiquesComponent implements OnInit {
         return max > 0 ? (value / max) * 100 : 0;
     }
 
-    // ============================================================
-    // HELPERS TYPE DE LIEU
-    // ============================================================
     getTypeLieuLabel(typeLieu?: string): string {
         if (typeLieu === 'RESIDENT') return '🏠 Résident';
         if (typeLieu === 'NON_RESIDENT') return '🚗 Non résident';
@@ -729,16 +760,10 @@ export class StatistiquesComponent implements OnInit {
         return typeLieu === 'RESIDENT' ? 'type-resident' : 'type-non-resident';
     }
 
-    // ============================================================
-    // ACCORDÉONS
-    // ============================================================
     toggleOccupationChart(): void { this.showOccupationChart = !this.showOccupationChart; }
     toggleRepartitionChart(): void { this.showRepartitionChart = !this.showRepartitionChart; }
     toggleDetailTable(): void { this.showDetailTable = !this.showDetailTable; }
 
-    // ============================================================
-    // EXPORTS
-    // ============================================================
     exportToExcel(): void {
         if (!this.statistiques) return;
         const columns = [

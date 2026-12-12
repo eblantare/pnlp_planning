@@ -14,6 +14,7 @@ public class AgentDTO {
     private String email;
     private String telephone;
     private String poste;
-    private String unite;          // ✅ NOUVEAU
+    private String unite;
     private Boolean actif;
+    private String roleSpecial;    // ✅ NOUVEAU : "AUCUN" | "CHEF_UNITE" | "COORDONNATEUR"
 }

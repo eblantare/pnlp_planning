@@ -22,6 +22,11 @@
     <include file="db/changelog/024-valide-par-niveau.xml"/>
     <include file="db/changelog/025-seed-admin.yaml"/>
     <include file="db/changelog/034-insert-new-profils.xml"/>
+    <include file="db/changelog/026-create-archives.xml"/>
+    <include file="db/changelog/026-create-pta.xml"/>
+    <include file="db/changelog/027-role-special.xml"/>
+    <include file="db/changelog/028-create-audit-logs.xml"/>
+    <include file="/db/changelog/030-add-motif-renvoi.xml"/>
 
 
 </databaseChangeLog>

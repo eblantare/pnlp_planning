@@ -40,7 +40,6 @@ public class Agent {
     @Column(length = 100)
     private String poste;
 
-    // ✅ NOUVEAU : Unité ou service de l'agent
     @Column(length = 255)
     private String unite;
 
@@ -55,6 +54,12 @@ public class Agent {
     @Column(nullable = false)
     @Builder.Default
     private Boolean actif = false;
+
+    // ✅ NOUVEAU : rôle spécial pour les destinataires automatiques
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_special", nullable = false, length = 20)
+    @Builder.Default
+    private RoleSpecial roleSpecial = RoleSpecial.AUCUN;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -81,6 +86,7 @@ public class Agent {
         return indisponibilites.stream()
                 .noneMatch(i -> i.chevauche(debut, fin));
     }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -92,5 +98,17 @@ public class Agent {
     @Override
     public int hashCode() {
         return getClass().hashCode();
+    }
+
+    /**
+     * ✅ NOUVEAU : Enum des rôles spéciaux
+     * - AUCUN : agent normal
+     * - CHEF_UNITE : chef d'unité / service → reçoit automatiquement tous les TDR
+     * - COORDONNATEUR : coordonnateur → reçoit automatiquement tous les TDR
+     */
+    public enum RoleSpecial {
+        AUCUN,
+        CHEF_UNITE,
+        COORDONNATEUR
     }
 }

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="028-create-audit-logs" author="pnlp">
+
+        <!-- Table des logs d'audit -->
+        <createTable tableName="audit_logs">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="utilisateur_id" type="UUID">
+                <constraints nullable="true"/>
+            </column>
+            <column name="utilisateur_username" type="VARCHAR(100)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="utilisateur_nom_complet" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="action" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entite" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entite_id" type="VARCHAR(100)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="entite_libelle" type="VARCHAR(500)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="details" type="JSONB">
+                <constraints nullable="true"/>
+            </column>
+            <column name="ip" type="VARCHAR(45)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="user_agent" type="VARCHAR(500)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="date_action" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <!-- Index -->
+        <createIndex tableName="audit_logs" indexName="idx_audit_logs_utilisateur">
+            <column name="utilisateur_id"/>
+        </createIndex>
+        <createIndex tableName="audit_logs" indexName="idx_audit_logs_date">
+            <column name="date_action" descending="true"/>
+        </createIndex>
+        <createIndex tableName="audit_logs" indexName="idx_audit_logs_entite">
+            <column name="entite"/>
+            <column name="entite_id"/>
+        </createIndex>
+        <createIndex tableName="audit_logs" indexName="idx_audit_logs_action">
+            <column name="action"/>
+        </createIndex>
+
+        <!-- Contrainte CHECK sur l'action (valeurs autorisées) -->
+        <sql>
+            ALTER TABLE audit_logs
+                ADD CONSTRAINT chk_audit_logs_action
+                    CHECK (action IN (
+                'CREATION', 'MODIFICATION', 'SUPPRESSION',
+                'CHANGEMENT_STATUT', 'VALIDATION', 'RENVOI',
+                'ENVOI_EMAIL', 'CONNEXION', 'DECONNEXION',
+                'RESET_PASSWORD', 'CHANGEMENT_MOT_DE_PASSE',
+                'IMPORT', 'EXPORT'
+                ));
+        </sql>
+
+        <!-- Commentaires -->
+        <sql>
+            COMMENT ON TABLE audit_logs IS 'Journal d''audit des actions utilisateur (rétention 24 mois)';
+            COMMENT ON COLUMN audit_logs.details IS 'Snapshot JSONB : contexte de l''action (avant/après, métadonnées)';
+        </sql>
+
+        <rollback>
+            <dropTable tableName="audit_logs"/>
+        </rollback>
+
+    </changeSet>
+
+</databaseChangeLog>

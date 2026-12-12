@@ -56,4 +56,5 @@ public class ActiviteDTO {
     private Integer valideParNiveau;
     private Integer renvoyeParNiveau;
     private List<ConflitAgentDTO> conflits;
+    private String motifRenvoi;
 }

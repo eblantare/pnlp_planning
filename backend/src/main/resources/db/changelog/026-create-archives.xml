@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="025-create-archives" author="pnlp">
+        <createTable tableName="archives_documents">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="type_document" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="titre_activite" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activite_id" type="UUID"/>
+            <column name="nom_fichier" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="contenu_base64" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="date_archivage" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+</databaseChangeLog>

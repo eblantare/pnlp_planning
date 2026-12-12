@@ -91,7 +91,6 @@ export interface StatistiquesGlobales {
     missionsParAgent: { [nom: string]: number };
     repartitionParFinancement?: FinancementStat[];
 
-    // ✅ NOUVEAU
     repartitionStatuts?: { [statut: string]: number };
 }
 
@@ -112,8 +111,11 @@ export class StatistiquesService {
         return this.http.get<StatistiquesGlobales>(`${this.apiUrl}/mensuel`, { params });
     }
 
-    getStatistiquesPeriode(debut: string, fin: string): Observable<StatistiquesGlobales> {
-        const params = new HttpParams().set('debut', debut).set('fin', fin);
+    getStatistiquesPeriode(debut: string, fin: string, inclureBrouillons: boolean = false): Observable<StatistiquesGlobales> {
+        const params = new HttpParams()
+            .set('debut', debut)
+            .set('fin', fin)
+            .set('inclureBrouillons', inclureBrouillons.toString());
         return this.http.get<StatistiquesGlobales>(`${this.apiUrl}/periode`, { params });
     }
 

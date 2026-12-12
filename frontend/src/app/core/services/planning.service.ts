@@ -33,6 +33,8 @@ export interface Activite {
     valideParNiveau?: number;
     renvoyeParNiveau?: number;
     conflits?: ConflitAgent[];
+    // ✅ NOUVEAU : motif du renvoi au niveau supérieur
+    motifRenvoi?: string;
 
     // Fichiers
     tdrFilename?: string;
@@ -255,5 +257,10 @@ export class PlanningService {
     }
     confirmerSoumission(id: string): Observable<void> {
         return this.http.post<void>(`${this.apiUrl}/activites/${id}/confirmer-soumission`, {});
+    }
+    importerActivites(file: File): Observable<Activite[]> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return this.http.post<Activite[]>(`${this.apiUrl}/import`, formData);
     }
 }

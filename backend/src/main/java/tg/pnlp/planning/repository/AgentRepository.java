@@ -24,5 +24,13 @@ public interface AgentRepository extends JpaRepository<Agent, UUID> {
             "AND i.dateDebut <= :fin AND i.dateFin >= :debut)")
     List<Agent> findDisponibles(@Param("debut") LocalDate debut,
                                 @Param("fin") LocalDate fin);
+
     boolean existsByEmail(String email);
+
+    // ✅ NOUVEAU : destinataires automatiques pour l'envoi des TDR
+    // (chefs d'unités + coordonnateurs actifs)
+    @Query("SELECT a FROM Agent a WHERE a.actif = true " +
+            "AND a.roleSpecial IN ('CHEF_UNITE', 'COORDONNATEUR') " +
+            "AND a.email IS NOT NULL AND a.email <> ''")
+    List<Agent> findDestinatairesAutomatiques();
 }

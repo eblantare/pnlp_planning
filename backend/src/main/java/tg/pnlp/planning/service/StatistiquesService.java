@@ -383,13 +383,16 @@ public class StatistiquesService {
                 .limit(5)
                 .toList();
 
+        // ✅ CORRECTION : On ne compte QUE les activités qui ont des dates DANS le mois
         Map<String, Integer> repartitionMensuelle = new LinkedHashMap<>();
         for (int m = 1; m <= 12; m++) {
             YearMonth ym = YearMonth.of(annee, m);
             long count = activiteRepository.findByPeriodeWithAffectations(
                             ym.atDay(1), ym.atEndOfMonth())
                     .stream()
-                    .filter(this::aDesDatesValides)
+                    .filter(this::aDesDatesValides) // ✅ Filtrer les dates valides
+                    .filter(a -> !a.getDateDebut().isAfter(ym.atEndOfMonth())
+                            && !a.getDateFin().isBefore(ym.atDay(1))) // ✅ Vérifier le chevauchement
                     .count();
             repartitionMensuelle.put(MOIS_ABREGES[m - 1], (int) count);
         }
@@ -421,7 +424,6 @@ public class StatistiquesService {
 
         List<FinancementStatDTO> repartitionFinancement = calculerRepartitionFinancement(activites);
 
-        // ✅ NOUVEAU : Calcul de la répartition par statut
         Map<String, Integer> repartitionStatuts = new LinkedHashMap<>();
         for (Activite.StatutActivite s : Activite.StatutActivite.values()) {
             repartitionStatuts.put(s.name(), 0);
@@ -455,7 +457,7 @@ public class StatistiquesService {
                 .repartitionMensuelle(repartitionMensuelle)
                 .missionsParAgent(missionsParAgent)
                 .repartitionParFinancement(repartitionFinancement)
-                .repartitionStatuts(repartitionStatuts) // ✅ AJOUT
+                .repartitionStatuts(repartitionStatuts)
                 .build();
     }
 
@@ -463,26 +465,36 @@ public class StatistiquesService {
     // STATISTIQUES PÉRIODE PERSONNALISÉE
     // ============================================================
 
-    public StatistiquesGlobalesDTO getStatistiquesPeriode(LocalDate debut, LocalDate fin) {
-        log.info("Calcul des statistiques du {} au {}", debut, fin);
+    public StatistiquesGlobalesDTO getStatistiquesPeriode(LocalDate debut, LocalDate fin, boolean inclureBrouillonsSansDates) {
+        log.info("Calcul des statistiques du {} au {} (inclure brouillons: {})", debut, fin, inclureBrouillonsSansDates);
 
         LocalDate dateReference = calculerDateReference(debut, fin);
         int joursOuvrables = compterJoursOuvrables(debut, fin);
 
         List<Agent> agents = agentRepository.findByActifTrue();
 
-        List<Activite> activites = activiteRepository.findByPeriodeWithAffectations(debut, fin)
+        List<Activite> activites = new ArrayList<>(activiteRepository.findByPeriodeWithAffectations(debut, fin)
                 .stream()
                 .filter(this::aDesDatesValides)
-                .toList();
+                .toList());
+
+        if (inclureBrouillonsSansDates) {
+            List<Activite> brouillonsSansDates = activiteRepository.findBrouillonsSansDates();
+            for (Activite b : brouillonsSansDates) {
+                if (activites.stream().noneMatch(a -> a.getId().equals(b.getId()))) {
+                    activites.add(b);
+                }
+            }
+        }
 
         List<Activite> activitesEnCours = activites.stream()
-                .filter(a -> !dateReference.isBefore(a.getDateDebut())
+                .filter(a -> aDesDatesValides(a) && !dateReference.isBefore(a.getDateDebut())
                         && !dateReference.isAfter(a.getDateFin()))
                 .toList();
 
         Map<UUID, Set<Activite>> activitesParAgent = new HashMap<>();
         for (Activite activite : activites) {
+            if (!aDesDatesValides(activite)) continue;
             for (Affectation aff : activite.getAffectations()) {
                 if (aff.getAgent() != null) {
                     activitesParAgent
@@ -593,6 +605,8 @@ public class StatistiquesService {
                 .toList();
 
         int anneeRef = debut.getYear();
+
+        // ✅ CORRECTION : On ne compte QUE les activités qui ont des dates DANS le mois
         Map<String, Integer> repartitionMensuelle = new LinkedHashMap<>();
         for (int m = 1; m <= 12; m++) {
             YearMonth ym = YearMonth.of(anneeRef, m);
@@ -600,6 +614,8 @@ public class StatistiquesService {
                             ym.atDay(1), ym.atEndOfMonth())
                     .stream()
                     .filter(this::aDesDatesValides)
+                    .filter(a -> !a.getDateDebut().isAfter(ym.atEndOfMonth())
+                            && !a.getDateFin().isBefore(ym.atDay(1)))
                     .count();
             repartitionMensuelle.put(MOIS_ABREGES[m - 1], (int) count);
         }
@@ -608,6 +624,7 @@ public class StatistiquesService {
         Map<UUID, Integer> compteur = new HashMap<>();
         Map<UUID, Agent> agentsParId = new HashMap<>();
         for (Activite act : activites) {
+            if (!aDesDatesValides(act)) continue;
             for (Affectation aff : act.getAffectations()) {
                 if (aff.getAgent() != null) {
                     compteur.merge(aff.getAgent().getId(), 1, Integer::sum);
@@ -622,9 +639,10 @@ public class StatistiquesService {
                     if (a != null) missionsParAgent.put(a.getNomComplet(), e.getValue());
                 });
 
-        List<FinancementStatDTO> repartitionFinancement = calculerRepartitionFinancement(activites);
+        List<FinancementStatDTO> repartitionFinancement = calculerRepartitionFinancement(
+                activites.stream().filter(this::aDesDatesValides).toList()
+        );
 
-        // ✅ NOUVEAU : Calcul de la répartition par statut
         Map<String, Integer> repartitionStatuts = new LinkedHashMap<>();
         for (Activite.StatutActivite s : Activite.StatutActivite.values()) {
             repartitionStatuts.put(s.name(), 0);
@@ -659,7 +677,7 @@ public class StatistiquesService {
                 .repartitionMensuelle(repartitionMensuelle)
                 .missionsParAgent(missionsParAgent)
                 .repartitionParFinancement(repartitionFinancement)
-                .repartitionStatuts(repartitionStatuts) // ✅ AJOUT
+                .repartitionStatuts(repartitionStatuts)
                 .build();
     }
 

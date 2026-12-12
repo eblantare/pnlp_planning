@@ -1,0 +1,216 @@
+<div class="page-container">
+    <div class="page-header">
+        <div>
+            <h1>📜 Journal d'audit</h1>
+            <p class="subtitle">Historique des actions utilisateur (rétention 24 mois)</p>
+        </div>
+    </div>
+
+    <div *ngIf="errorMessage" class="alert alert-danger">
+        <i class="pi pi-times-circle"></i> {{ errorMessage }}
+    </div>
+
+    <!-- Filtres -->
+    <div class="filters-card">
+        <div class="filters-header">
+            <h3><i class="pi pi-filter"></i> Filtres</h3>
+            <button *ngIf="hasActiveFilters()" class="btn-reset" (click)="resetFilters()">
+                <i class="pi pi-refresh"></i> Réinitialiser
+            </button>
+        </div>
+        <div class="filters-grid">
+            <div class="filter-group">
+                <label>Recherche</label>
+                <input type="text" [(ngModel)]="filterSearch"
+                       (input)="applyFilters()" class="form-control"
+                       placeholder="Libellé ou utilisateur...">
+            </div>
+            <div class="filter-group">
+                <label>Utilisateur</label>
+                <select [(ngModel)]="filterUtilisateurId" (change)="applyFilters()" class="form-control">
+                    <option value="">Tous</option>
+                    <option *ngFor="let u of utilisateurs" [value]="u.id">
+                        {{ u.agentNom || u.username }}
+                    </option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Action</label>
+                <select [(ngModel)]="filterAction" (change)="applyFilters()" class="form-control">
+                    <option value="">Toutes</option>
+                    <option *ngFor="let a of actions" [value]="a">{{ getActionLabel(a) }}</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Entité</label>
+                <select [(ngModel)]="filterEntite" (change)="applyFilters()" class="form-control">
+                    <option value="">Toutes</option>
+                    <option *ngFor="let e of entites" [value]="e">{{ getEntiteLabel(e) }}</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Date début</label>
+                <input type="date" [(ngModel)]="filterDateDebut" (change)="applyFilters()" class="form-control">
+            </div>
+            <div class="filter-group">
+                <label>Date fin</label>
+                <input type="date" [(ngModel)]="filterDateFin" (change)="applyFilters()" class="form-control">
+            </div>
+        </div>
+    </div>
+
+    <div *ngIf="isLoading" class="loading-container">
+        <div class="spinner"></div>
+        <p>Chargement du journal...</p>
+    </div>
+
+    <div *ngIf="!isLoading" class="table-card">
+        <div class="table-header">
+            <div class="table-header-left">
+                <span class="table-title"><i class="pi pi-list"></i> Journal d'audit</span>
+                <span class="table-count">{{ totalItems }} entrée(s)</span>
+            </div>
+            <div class="table-header-right">
+                <button class="btn-export btn-excel" (click)="exportToCsv()">
+                    <i class="pi pi-file-excel"></i> Export Excel
+                </button>
+                <label class="page-size-label">Afficher :</label>
+                <select [(ngModel)]="pageSize" (change)="onPageSizeChange()" class="page-size">
+                    <option *ngFor="let s of pageSizeOptions" [value]="s">{{ s }}</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th class="col-date">Date</th>
+                    <th>Utilisateur</th>
+                    <th>Action</th>
+                    <th>Entité</th>
+                    <th>Libellé</th>
+                    <th>IP</th>
+                    <th class="col-actions">Détail</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr *ngFor="let log of logs">
+                    <td class="col-date">{{ log.dateAction | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                    <td>
+                        <div class="user-cell">
+                            <strong>{{ getUserDisplay(log) }}</strong>
+                            <small *ngIf="log.utilisateurUsername">{{ '@' + log.utilisateurUsername }}</small>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge" [ngClass]="getActionClass(log.action)">
+                            {{ getActionLabel(log.action) }}
+                        </span>
+                    </td>
+                    <td>{{ getEntiteLabel(log.entite) }}</td>
+                    <td class="col-libelle">{{ log.entiteLibelle || '-' }}</td>
+                    <td class="col-ip">{{ log.ip || '-' }}</td>
+                    <td class="col-actions">
+                        <button class="btn-icon" (click)="viewDetail(log)" title="Voir le détail">
+                            <i class="pi pi-eye"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr *ngIf="logs.length === 0">
+                    <td colspan="7" class="empty-row">
+                        <div class="empty-state">
+                            <i class="pi pi-inbox empty-icon"></i>
+                            <p>Aucun log d'audit trouvé</p>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pagination-container" *ngIf="totalItems > 0">
+            <div class="pagination-info">
+                {{ getStartIndex() }} - {{ getEndIndex() }} sur {{ totalItems }}
+            </div>
+            <div class="pagination">
+                <button class="pagination-btn"
+                        [disabled]="currentPage === 0"
+                        (click)="onPageChange(currentPage - 1)">
+                    ◀ Précédent
+                </button>
+                <div class="pagination-numbers">
+                    <button *ngFor="let page of pages"
+                            class="pagination-number"
+                            [class.active]="page === currentPage"
+                            (click)="onPageChange(page)">
+                        {{ page + 1 }}
+                    </button>
+                </div>
+                <button class="pagination-btn"
+                        [disabled]="currentPage === totalPages - 1"
+                        (click)="onPageChange(currentPage + 1)">
+                    Suivant ▶
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Détail -->
+    <div class="modal-overlay" *ngIf="showDetailModal" (click)="closeDetailModal()">
+        <div class="modal-content" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h2><i class="pi pi-info-circle"></i> Détail du log</h2>
+                    <p class="modal-subtitle">ID #{{ selectedLog?.id }}</p>
+                </div>
+                <button class="close-btn" (click)="closeDetailModal()">×</button>
+            </div>
+            <div class="modal-body" *ngIf="selectedLog">
+                <div class="detail-row">
+                    <span class="detail-label">Date :</span>
+                    <span class="detail-value">{{ selectedLog.dateAction | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Utilisateur :</span>
+                    <span class="detail-value">{{ getUserDisplay(selectedLog) }}
+                        <small *ngIf="selectedLog.utilisateurUsername">({{ '@' + selectedLog.utilisateurUsername }})</small>
+                    </span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Action :</span>
+                    <span class="detail-value">
+                        <span class="badge" [ngClass]="getActionClass(selectedLog.action)">
+                            {{ getActionLabel(selectedLog.action) }}
+                        </span>
+                    </span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Entité :</span>
+                    <span class="detail-value">{{ getEntiteLabel(selectedLog.entite) }} ({{ selectedLog.entiteId || '-' }})</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Libellé :</span>
+                    <span class="detail-value">{{ selectedLog.entiteLibelle || '-' }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">IP :</span>
+                    <span class="detail-value">{{ selectedLog.ip || '-' }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">User-Agent :</span>
+                    <span class="detail-value user-agent">{{ selectedLog.userAgent || '-' }}</span>
+                </div>
+                <div class="detail-row detail-row-json">
+                    <span class="detail-label">Détails (JSON) :</span>
+                    <pre class="json-view">{{ formatDetails(selectedLog.details) }}</pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="icon-btn-close" (click)="closeDetailModal()">
+                    <i class="pi pi-times"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

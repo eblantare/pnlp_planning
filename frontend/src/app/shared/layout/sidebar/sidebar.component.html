@@ -81,6 +81,14 @@
                 </a>
             </li>
 
+            <!-- ✅ NOUVEAU : Journal d'audit -->
+            <li class="nav-item" *appHasPermission="'AUDIT'">
+                <a routerLink="/audit-logs" routerLinkActive="active" class="nav-link">
+                    <i class="pi pi-history"></i>
+                    <span class="nav-text" *ngIf="!isCollapsed">Journal d'audit</span>
+                </a>
+            </li>
+
         </ul>
     </nav>
 

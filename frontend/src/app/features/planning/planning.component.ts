@@ -22,6 +22,7 @@ interface ZoneGroup {
     region: string;
     districts: Set<string>;
     agentIds: string[];
+    autoriserMultiZone: boolean;   // ✅ NOUVEAU
 }
 
 interface ConflitEditable {
@@ -130,13 +131,15 @@ export class PlanningComponent implements OnInit {
 
     isLoading = false;
 
-    // ✅ Nouveau système de toasts
     toasts: Toast[] = [];
     private toastIdCounter = 0;
 
-    // ✅ Gestion de la fermeture auto du bandeau "Mode Brouillon"
     showBrouillonInfo = true;
     private brouillonTimer: any = null;
+
+    showImportModal = false;
+    fileToImport: File | null = null;
+    isImporting = false;
 
     Math = Math;
 
@@ -151,6 +154,45 @@ export class PlanningComponent implements OnInit {
     ngOnInit(): void {
         this.loadAgents();
         this.loadPlanning();
+    }
+
+    // ============================================================
+    // ✅ IMPORTATION
+    // ============================================================
+    ouvrirImportModal(): void {
+        this.fileToImport = null;
+        this.showImportModal = true;
+    }
+
+    closeImportModal(): void {
+        this.showImportModal = false;
+        this.fileToImport = null;
+    }
+
+    onFileSelectedForImport(event: any): void {
+        const file = event.target.files?.[0];
+        if (file) this.fileToImport = file;
+    }
+
+    lancerImport(): void {
+        if (!this.fileToImport) {
+            this.showError('Veuillez sélectionner un fichier');
+            return;
+        }
+
+        this.isImporting = true;
+        this.planningService.importerActivites(this.fileToImport).subscribe({
+            next: (activites) => {
+                this.showSuccess(`${activites.length} activité(s) importée(s) avec succès`);
+                this.closeImportModal();
+                this.loadPlanning();
+                this.isImporting = false;
+            },
+            error: (err) => {
+                this.showError(err.error?.message || 'Erreur lors de l\'importation');
+                this.isImporting = false;
+            }
+        });
     }
 
     getEmptyActivite(): Activite {
@@ -474,7 +516,8 @@ export class PlanningComponent implements OnInit {
                     id: this.generateGroupId(),
                     region: '',
                     districts: new Set(),
-                    agentIds: agentIds
+                    agentIds: agentIds,
+                    autoriserMultiZone: false   // ✅ par défaut
                 };
 
                 if (zoneKey !== '__sans_zone__') {
@@ -570,9 +613,6 @@ export class PlanningComponent implements OnInit {
         }
     }
 
-    /**
-     * ✅ Fermer manuellement le bandeau "Mode Brouillon"
-     */
     fermerBrouillonInfo(): void {
         this.showBrouillonInfo = false;
         if (this.brouillonTimer) {
@@ -581,9 +621,6 @@ export class PlanningComponent implements OnInit {
         }
     }
 
-    /**
-     * ✅ Réafficher le bandeau "Mode Brouillon" + auto-masquer après 10s
-     */
     private afficherBrouillonInfoTemp(): void {
         this.showBrouillonInfo = true;
         if (this.brouillonTimer) clearTimeout(this.brouillonTimer);
@@ -601,7 +638,8 @@ export class PlanningComponent implements OnInit {
             id: this.generateGroupId(),
             region: '',
             districts: new Set<string>(),
-            agentIds: []
+            agentIds: [],
+            autoriserMultiZone: false   // ✅ par défaut
         });
     }
 
@@ -662,8 +700,30 @@ export class PlanningComponent implements OnInit {
         return group ? group.agentIds.includes(agentId) : false;
     }
 
+    /**
+     * ✅ Conservée pour compatibilité avec ouvrirRemplacementPourSlot()
+     */
     isAgentInAnyGroup(agentId: string): boolean {
         return this.zoneGroups.some(g => g.agentIds.includes(agentId));
+    }
+
+    /**
+     * ✅ Retourne true si l'agent doit être grisé dans CE groupe :
+     *    - le groupe courant n'autorise pas le multi-zone
+     *    - ET l'agent est déjà sélectionné dans au moins un autre groupe
+     *      (peu importe le toggle de ces autres groupes)
+     */
+    isAgentBloqueDansAutreGroupe(agentId: string, groupIndex: number): boolean {
+        const groupCourant = this.zoneGroups[groupIndex];
+        if (!groupCourant) return false;
+
+        // Groupe courant multi-zone → aucun agent n'est bloqué
+        if (groupCourant.autoriserMultiZone) return false;
+
+        // Sinon : bloqué si l'agent est présent dans n'importe quel AUTRE groupe
+        return this.zoneGroups.some((g, idx) =>
+            idx !== groupIndex && g.agentIds.includes(agentId)
+        );
     }
 
     toggleAgentInGroup(groupIndex: number, agentId: string): void {
@@ -679,8 +739,9 @@ export class PlanningComponent implements OnInit {
         if (idx > -1) {
             group.agentIds.splice(idx, 1);
         } else {
-            if (this.isAgentInAnyGroup(agentId)) {
-                this.showError('Cet agent est déjà affecté à un autre groupe');
+            // ✅ Bloque uniquement si le groupe courant n'autorise pas le multi-zone
+            if (this.isAgentBloqueDansAutreGroupe(agentId, groupIndex)) {
+                this.showError('Cet agent est déjà affecté à une autre zone. Activez le mode multi-zone pour l\'autoriser ici.');
                 return;
             }
             group.agentIds.push(agentId);
@@ -691,19 +752,23 @@ export class PlanningComponent implements OnInit {
         const result: { [agentId: string]: string } = {};
         this.zoneGroups.forEach((group, index) => {
             const zone = this.getGroupZone(index);
-            if (zone) {
-                group.agentIds.forEach(id => {
+            if (!zone) return;
+            group.agentIds.forEach(id => {
+                // ✅ On garde la PREMIÈRE zone rencontrée
+                //    (le backend n'accepte qu'une seule affectation par agent+activité)
+                if (!(id in result)) {
                     result[id] = zone;
-                });
-            }
+                }
+            });
         });
         return result;
     }
 
     buildAllAgentIds(): string[] {
-        const ids: string[] = [];
-        this.zoneGroups.forEach(g => ids.push(...g.agentIds));
-        return ids;
+        // ✅ Dédup obligatoire : un agent multi-zone ne doit apparaître qu'UNE fois
+        const set = new Set<string>();
+        this.zoneGroups.forEach(g => g.agentIds.forEach(id => set.add(id)));
+        return Array.from(set);
     }
 
     getTotalSelectedAgents(): number {
@@ -1054,7 +1119,6 @@ export class PlanningComponent implements OnInit {
         if (!activite.id) return;
         if (activite.statut === nouveauStatut) return;
 
-        // ✅ EN_ATTENTE_VALIDATION ne peut être modifié que par un validateur
         if (activite.statut === 'EN_ATTENTE_VALIDATION') {
             this.showError(
                 'Cette activité est en attente de validation. Seul un validateur peut la traiter.'
@@ -1063,7 +1127,6 @@ export class PlanningComponent implements OnInit {
             return;
         }
 
-        // ✅ RENVOYE_POUR_CORRECTION : le planificateur doit passer par le formulaire pour re-uploader le TDR
         if (activite.statut === 'RENVOYE_POUR_CORRECTION' && nouveauStatut === 'PLANIFIEE') {
             this.editActivite(activite, 'PLANIFIEE');
             return;
@@ -1072,8 +1135,6 @@ export class PlanningComponent implements OnInit {
         if (activite.statut === 'PLANIFIEE' && nouveauStatut === 'EN_COURS') {
             if (!activite.auProgramme) {
                 if (!activite.ordreMissionFilename || !activite.ordreMissionConforme) {
-                    // ✅ Pas de toast ni de confirm : on ouvre DIRECTEMENT le formulaire
-                    //    en statut EN_COURS pour que l'utilisateur ajoute l'OM.
                     this.editActivite(activite, 'EN_COURS');
                     return;
                 }
@@ -1129,11 +1190,26 @@ export class PlanningComponent implements OnInit {
 
         if (nouveauStatut === 'BROUILLON' && activite.statut !== 'BROUILLON') {
             if (!confirm(
-                'Repasser en "Brouillon" supprimera tous les participants associés. Continuer ?'
+                'Repasser en "Brouillon" supprimera tous les participants, documents, dates et motifs associés. Continuer ?'
             )) {
                 this.loadPlanning();
                 return;
             }
+
+            // ✅ Nettoyage complet avant l'envoi
+            activite.dateDebut = undefined;
+            activite.dateFin = undefined;
+            activite.nombreJours = undefined;
+            activite.lieu = undefined;
+            activite.sourceFinancement = '';
+            activite.typeLieu = undefined;
+            activite.commentaires = '';
+            activite.motifRenvoi = undefined;
+            activite.agentIds = [];
+            activite.agentZones = {};
+            activite.tdrFilename = undefined;
+            activite.ordreMissionFilename = undefined;
+            activite.lettreInvitationFilename = undefined;
         }
 
         const label = this.getStatutLabel(nouveauStatut);
@@ -1308,7 +1384,7 @@ export class PlanningComponent implements OnInit {
         this.toasts.push({ id, type: 'success', message });
         setTimeout(() => {
             this.toasts = this.toasts.filter(t => t.id !== id);
-        }, 10000); // 10 secondes
+        }, 10000);
     }
 
     showError(message: string): void {
@@ -1316,7 +1392,7 @@ export class PlanningComponent implements OnInit {
         this.toasts.push({ id, type: 'error', message });
         setTimeout(() => {
             this.toasts = this.toasts.filter(t => t.id !== id);
-        }, 20000); // 20 secondes
+        }, 20000);
     }
 
     removeToast(id: number): void {
@@ -1343,7 +1419,6 @@ export class PlanningComponent implements OnInit {
         const modifiable =
             peutCrud && (
                 statut === 'BROUILLON'
-                || statut === 'PLANIFIEE'
                 || statut === 'RENVOYE_POUR_CORRECTION'
             );
 
@@ -1539,20 +1614,45 @@ export class PlanningComponent implements OnInit {
 
     validerConflits(): void {
         if (!this.activiteEnValidation?.id) return;
+
+        // ✅ NOUVEAU : On exige un motif général
+        if (!this.commentaireValidation || this.commentaireValidation.trim() === '') {
+            this.showError('Veuillez saisir un motif général de validation.');
+            return;
+        }
+
         if (!this.tousConflitsTraites()) {
             this.showError('Veuillez traiter tous les conflits avant de valider');
             return;
         }
 
-        const actions: ValidationConflit[] = this.conflitsAValider.map(c => ({
-            affectationId: c.affectationId,
-            action: c.action as any,
-            agentRemplacantId: c.agentRemplacantId
-        }));
+        // ✅ NOUVEAU : On force le motif général dans les conflits qui n'en ont pas
+        this.conflitsAValider.forEach(c => {
+            if ((c.action === 'RETIRER' || c.action === 'FORCER') && !c.motif) {
+                c.motif = this.commentaireValidation;
+            }
+        });
+
+        const actions: ValidationConflit[] = this.conflitsAValider.map(c => {
+            const action: ValidationConflit = {
+                affectationId: c.affectationId,
+                action: c.action as any,
+                agentRemplacantId: c.agentRemplacantId
+            };
+
+            // ✅ Utilise le motif spécifique ou le motif général
+            const motifFinal = c.motif || this.commentaireValidation;
+            if (motifFinal && motifFinal.trim() !== '') {
+                action.motif = motifFinal.trim();
+            }
+
+            return action;
+        });
 
         const decision: DecisionValidation = {
             actions,
-            decision: 'VALIDER'
+            decision: 'VALIDER',
+            commentaire: this.commentaireValidation  // ✅ Transmet le commentaire
         };
 
         this.isLoadingValidation = true;
@@ -1710,5 +1810,31 @@ export class PlanningComponent implements OnInit {
                 this.isLoading = false;
             }
         });
+    }
+    /**
+     * ✅ Vrai si l'activité est en PLANIFIEE, sans OM conforme, et que la date de début est atteinte.
+     * → Affiche un badge d'alerte "OM manquant" dans la liste.
+     */
+    alerteOmManquant(activite: Activite): boolean {
+        if (!activite || activite.statut !== 'PLANIFIEE') return false;
+        if (activite.auProgramme) return false;
+        if (activite.ordreMissionFilename && activite.ordreMissionConforme) return false;
+
+        const dateDebut = this.parseLocalDate(activite.dateDebut);
+        if (!dateDebut) return false;
+
+        const aujourdhui = new Date();
+        aujourdhui.setHours(0, 0, 0, 0);
+        dateDebut.setHours(0, 0, 0, 0);
+
+        return aujourdhui.getTime() >= dateDebut.getTime();
+    }
+    /**
+     * ✅ Le planificateur peut modifier une activité seulement si elle n'est pas encore validée.
+     */
+    peutModifier(activite: Activite): boolean {
+        if (!this.permissionService.peutCrudPlanning()) return false;
+        return activite.statut === 'BROUILLON'
+            || activite.statut === 'RENVOYE_POUR_CORRECTION';
     }
 }

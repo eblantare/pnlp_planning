@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
-import { AgentService, Agent, CreateAgentRequest } from '../../core/services/agent.service';
+import { AgentService, Agent, RoleSpecial } from '../../core/services/agent.service';
 import { ExportService } from '../../core/services/export.service';
 import { ActionButton, ActionButtonsComponent } from '../../shared/components/action-buttons/action-buttons.component';
 import { PermissionService } from '../../core/services/permission.service';
@@ -18,53 +18,54 @@ import { HasPermissionDirective } from '../../shared/directives/has-permission.d
         ButtonModule,
         TooltipModule,
         ActionButtonsComponent,
-        HasPermissionDirective     // ✅ AJOUT
+        HasPermissionDirective
     ],
     templateUrl: './agents.component.html',
     styleUrls: ['./agents.component.css']
 })
 export class AgentsComponent implements OnInit {
-    // Données
     allAgents: Agent[] = [];
     filteredAgents: Agent[] = [];
     paginatedAgents: Agent[] = [];
 
-    // Filtres
     searchTerm = '';
     filterPoste = '';
     filterUnite = '';
     filterStatut = '';
+    filterRoleSpecial = '';         // ✅ NOUVEAU
 
-    // Listes pour les filtres
     postes: string[] = [];
     unites: string[] = [];
 
-    // Pagination
     currentPage = 1;
     itemsPerPage = 10;
     totalItems = 0;
     pageSizeOptions = [5, 10, 25, 50];
 
-    // Formulaire
     formData: any = this.getEmptyForm();
     editingAgent: Agent | null = null;
 
-    // Modals
     showForm = false;
     showDetailModal = false;
     selectedAgent: Agent | null = null;
 
-    // États
     isLoading = false;
     errorMessage = '';
     successMessage = '';
 
     Math = Math;
 
+    // ✅ NOUVEAU : liste des rôles pour l'UI
+    rolesSpeciaux: { value: RoleSpecial; label: string; icon: string }[] = [
+        { value: 'AUCUN',         label: 'Aucun (agent normal)',     icon: '👤' },
+        { value: 'CHEF_UNITE',    label: "Chef d'unité / service",   icon: '👔' },
+        { value: 'COORDONNATEUR', label: 'Coordonnateur',            icon: '🎯' }
+    ];
+
     constructor(
         private agentService: AgentService,
         private exportService: ExportService,
-        public permissionService: PermissionService   // ✅ AJOUT
+        public permissionService: PermissionService
     ) { }
 
     ngOnInit(): void {
@@ -78,7 +79,8 @@ export class AgentsComponent implements OnInit {
             email: '',
             telephone: '',
             poste: '',
-            unite: ''
+            unite: '',
+            roleSpecial: 'AUCUN' as RoleSpecial   // ✅ NOUVEAU
         };
     }
 
@@ -131,6 +133,11 @@ export class AgentsComponent implements OnInit {
             filtered = filtered.filter(a => a.actif === isActif);
         }
 
+        // ✅ NOUVEAU : filtre par rôle spécial
+        if (this.filterRoleSpecial) {
+            filtered = filtered.filter(a => (a.roleSpecial || 'AUCUN') === this.filterRoleSpecial);
+        }
+
         this.filteredAgents = filtered;
         this.totalItems = filtered.length;
         this.currentPage = 1;
@@ -148,10 +155,10 @@ export class AgentsComponent implements OnInit {
         this.filterPoste = '';
         this.filterUnite = '';
         this.filterStatut = '';
+        this.filterRoleSpecial = '';   // ✅ NOUVEAU
         this.applyFilters();
     }
 
-    // ========== PAGINATION ==========
     onPageChange(page: number): void {
         if (page < 1 || page > this.totalPages) return;
         this.currentPage = page;
@@ -191,7 +198,6 @@ export class AgentsComponent implements OnInit {
         return Math.min(this.currentPage * this.itemsPerPage, this.totalItems);
     }
 
-    // ========== FORMULAIRE ==========
     openCreateForm(): void {
         this.editingAgent = null;
         this.formData = this.getEmptyForm();
@@ -206,7 +212,8 @@ export class AgentsComponent implements OnInit {
             email: agent.email || '',
             telephone: agent.telephone || '',
             poste: agent.poste || '',
-            unite: agent.unite || ''
+            unite: agent.unite || '',
+            roleSpecial: agent.roleSpecial || 'AUCUN'   // ✅ NOUVEAU
         };
         this.showForm = true;
     }
@@ -283,7 +290,8 @@ export class AgentsComponent implements OnInit {
     }
 
     hasActiveFilters(): boolean {
-        return !!(this.searchTerm || this.filterPoste || this.filterUnite || this.filterStatut);
+        return !!(this.searchTerm || this.filterPoste || this.filterUnite
+            || this.filterStatut || this.filterRoleSpecial);
     }
 
     showSuccess(message: string): void {
@@ -317,9 +325,8 @@ export class AgentsComponent implements OnInit {
         });
     }
 
-    // ✅ Actions avec permissions
     getActionsFor(agent: Agent): ActionButton[] {
-        const peutCrud = this.permissionService.peutCrudAgents();   // ✅ AJOUT
+        const peutCrud = this.permissionService.peutCrudAgents();
 
         return [
             {
@@ -333,7 +340,7 @@ export class AgentsComponent implements OnInit {
                 icon: agent.actif ? 'pi pi-lock' : 'pi pi-lock-open',
                 label: agent.actif ? 'Désactiver' : 'Activer',
                 severity: agent.actif ? 'danger' : 'success',
-                show: peutCrud    // ✅ Conditionnel
+                show: peutCrud
             },
             {
                 id: 'edit',
@@ -361,7 +368,24 @@ export class AgentsComponent implements OnInit {
         }
     }
 
-    // ========== EXPORT ==========
+    // ✅ NOUVEAU : libellé du rôle pour l'affichage
+    getRoleLabel(role?: RoleSpecial): string {
+        switch (role) {
+            case 'CHEF_UNITE':    return "Chef d'unité";
+            case 'COORDONNATEUR': return 'Coordonnateur';
+            default:              return '';
+        }
+    }
+
+    // ✅ NOUVEAU : icône du rôle
+    getRoleIcon(role?: RoleSpecial): string {
+        switch (role) {
+            case 'CHEF_UNITE':    return '👔';
+            case 'COORDONNATEUR': return '🎯';
+            default:              return '';
+        }
+    }
+
     exportToExcel(): void {
         const dataToExport = this.filteredAgents.length > 0 ? this.filteredAgents : this.allAgents;
         const columns = [
@@ -371,11 +395,13 @@ export class AgentsComponent implements OnInit {
             { key: 'telephone', label: 'Téléphone' },
             { key: 'poste', label: 'Poste' },
             { key: 'unite', label: 'Unité / Service' },
+            { key: 'roleSpecial', label: 'Rôle spécial' },   // ✅ NOUVEAU
             { key: 'actif', label: 'Statut' }
         ];
 
         const exportData = dataToExport.map(agent => ({
             ...agent,
+            roleSpecial: this.getRoleLabel(agent.roleSpecial) || '-',   // ✅ NOUVEAU
             actif: agent.actif ? 'Actif' : 'Inactif'
         }));
 
@@ -398,11 +424,13 @@ export class AgentsComponent implements OnInit {
             { key: 'telephone', label: 'Téléphone' },
             { key: 'poste', label: 'Poste' },
             { key: 'unite', label: 'Unité / Service' },
+            { key: 'roleSpecial', label: 'Rôle spécial' },   // ✅ NOUVEAU
             { key: 'actif', label: 'Statut' }
         ];
 
         const exportData = dataToExport.map(agent => ({
             ...agent,
+            roleSpecial: this.getRoleLabel(agent.roleSpecial) || '-',   // ✅ NOUVEAU
             actif: agent.actif ? 'Actif' : 'Inactif'
         }));
 
@@ -422,6 +450,7 @@ export class AgentsComponent implements OnInit {
         if (this.filterPoste) filters.push(`Poste: ${this.filterPoste}`);
         if (this.filterUnite) filters.push(`Unité: ${this.filterUnite}`);
         if (this.filterStatut) filters.push(`Statut: ${this.filterStatut}`);
+        if (this.filterRoleSpecial) filters.push(`Rôle: ${this.filterRoleSpecial}`);   // ✅ NOUVEAU
         return filters.join(' | ') || 'Aucun filtre';
     }
 }

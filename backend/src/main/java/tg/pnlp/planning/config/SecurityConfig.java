@@ -153,6 +153,12 @@ public class SecurityConfig {
                         // 🟥 UTILISATEURS
                         // ============================================================
                         .requestMatchers("/utilisateurs/**").hasRole(SUPER_ADMIN)
+                        // ============================================================
+
+                        // 🟥 AUDIT LOGS — Super Admin + Validateurs N1/N2/N3
+                        // ============================================================
+                                .requestMatchers("/audit-logs/**")
+                                .hasAnyRole(SUPER_ADMIN, VALIDATEUR_NIVEAU_1, VALIDATEUR_NIVEAU_2, VALIDATEUR_NIVEAU_3)
 
                         // ============================================================
                         // ✅ Tout le reste
